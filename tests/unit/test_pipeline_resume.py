@@ -97,8 +97,6 @@ def _make_prior_summary(
     kestrel_ref_path = str(Path(raw_muc1).resolve()) if raw_muc1 else None
     input_fingerprints = None
     if canonical_input_files:
-        from vntyper.scripts.resume import fingerprint_file
-
         input_fingerprints = {
             k: fingerprint_file(Path(v)) for k, v in canonical_input_files.items() if Path(v).is_file()
         }
@@ -106,8 +104,6 @@ def _make_prior_summary(
     if bed_candidate and Path(str(bed_candidate)).is_file():
         if input_fingerprints is None:
             input_fingerprints = {}
-        from vntyper.scripts.resume import fingerprint_file
-
         input_fingerprints["bed_file"] = fingerprint_file(Path(str(bed_candidate)))
     res = {
         "schema_version": 3,
