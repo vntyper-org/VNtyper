@@ -105,6 +105,7 @@ jobs:
       - name: Check out the data repository (seeds and release spec)
         uses: actions/checkout@v7
         with:
+          persist-credentials: false
           path: data
 
       # `path:` must not be `vntyper`. `python -m` puts the working directory first on
@@ -116,6 +117,7 @@ jobs:
       - name: Check out VNtyper at the pinned builder commit
         uses: actions/checkout@v7
         with:
+          persist-credentials: false
           repository: vntyper-org/VNtyper
           ref: ${{ inputs.source_commit }}
           path: builder
