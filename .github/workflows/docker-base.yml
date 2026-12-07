@@ -67,6 +67,8 @@ jobs:
       tag: ${{ steps.hash.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       # Content-addressed tag. The app workflow recomputes this from the same files at
       # the same commit, so a change to conda/** that has not had its base built yet
