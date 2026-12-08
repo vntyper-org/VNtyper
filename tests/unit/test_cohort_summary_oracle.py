@@ -411,7 +411,7 @@ pytestmark = pytest.mark.unit
 # skeleton moves only because the new false Jinja branches contribute surrounding
 # whitespace. Mixed-profile content is pinned separately in
 # ``test_cohort_profile_provenance.py``.
-EXPECTED_FINGERPRINT = "20e8fc3d906623736c81e5af32baa039d06160d4763a682ac8a0bbf9ae5de096"
+EXPECTED_FINGERPRINT = "9c524c1b1ed1711ba39eb80e84c1a65ec7087e195a318201d6fa480ef75b1156"
 
 _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 #: Normalize the whole rendered field structurally. ``%Z`` is platform-defined: valid
@@ -726,7 +726,7 @@ def test_the_kestrel_table_keeps_its_column_order(tmp_path) -> None:
     html = _render(tmp_path)
     table = _TABLE.findall(html)[0]
 
-    headings = re.findall(r"<th>(.*?)</th>", table)
+    headings = re.findall(r"<th\b[^>]*>(.*?)</th>", table)
 
     assert headings == [
         "Sample",
@@ -749,7 +749,7 @@ def test_the_advntr_table_keeps_its_column_order(tmp_path) -> None:
     html = _render(tmp_path)
     table = _TABLE.findall(html)[1]
 
-    headings = re.findall(r"<th>(.*?)</th>", table)
+    headings = re.findall(r"<th\b[^>]*>(.*?)</th>", table)
 
     assert headings == [
         "Sample",

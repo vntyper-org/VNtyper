@@ -346,3 +346,28 @@ def test_the_control_slots_are_filled_in_place(
     assert page.locator(".table-pager").count() == tables
     assert page.locator(".table-toolbar:empty, .table-pager:empty").count() == 0
     assert page.locator(".table-container + .table-pager").count() == tables
+
+
+def test_the_tables_open_on_their_essential_columns_and_offer_all(
+    rendered_cohort_report: Path,
+    open_report: Callable[..., Page],
+) -> None:
+    """Like the per-sample report: essential columns first, every column one click away."""
+    page = open_report(rendered_cohort_report, offline=True)
+    heading = page.locator("table.sortable").first.locator("th", has_text="Nomenclature_Note")
+    cell = page.locator("table.sortable").first.locator("td", has_text="note_000").first
+
+    assert page.locator("#columnMode0-essential").is_checked()
+    assert not heading.is_visible(), "a folded column is shown by default"
+    assert not cell.is_visible(), "a folded column's cells are shown under a hidden heading"
+
+    page.check("#columnMode0-all")
+
+    assert heading.is_visible()
+    assert cell.is_visible()
+
+    page.check("#columnMode0-essential")
+    page.emulate_media(media="print")
+
+    assert heading.is_visible(), "paper drops a column the cohort report has no appendix for"
+    assert cell.is_visible()

@@ -90,7 +90,6 @@
       border-radius: var(--radius);
       font-size: var(--step--1);
       line-height: 1.55;
-      max-width: var(--measure);
     }
     .advntr-provenance-list li {
       margin: 0;
@@ -106,8 +105,15 @@
       border: 1px solid var(--hairline);
       border-radius: var(--radius);
       background: var(--sunken);
-      max-width: var(--measure);
     }
+    /* The two provenance records sit side by side and share the page width. */
+    .provenance-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 32rem), 1fr));
+      gap: var(--s-4) var(--s-5);
+      align-items: start;
+    }
+    .provenance-grid > section { min-width: 0; }
     .decision-profile-group h3 {
       margin: 0 0 var(--s-2);
       font-size: var(--step-0);
@@ -147,8 +153,14 @@
        their space reserved until the script fills them. */
     .table-toolbar:empty,
     .table-pager:empty { display: none; }
-    .js .table-toolbar:empty { display: block; min-height: 2.5rem; }
-    .js .table-pager:empty { display: block; min-height: 2.25rem; }
+    /* The same floor holds once filled, so the reserved space never shrinks away. */
+    .js .table-toolbar { min-height: 2.75rem; }
+    .js .table-pager { min-height: 2.25rem; }
+    .js .table-toolbar:empty,
+    .js .table-pager:empty { display: block; }
+    /* Until paging has run, a scripted page keeps the full table invisible but laid out,
+       so its rows never flash and its columns do not shift when paging hides them. */
+    .js .table-container:not(.is-ready) > table.sortable { visibility: hidden; }
     /* --- Triage overview: caller agreement and coverage -------------------- */
     .triage-overview {
       display: grid;
@@ -162,7 +174,10 @@
       border-radius: var(--radius);
       background: var(--surface);
     }
+    .triage-card { min-width: 0; }
     .triage-card h2 { margin-top: 0; }
+    .agreement-scroll { overflow-x: auto; }
+
     .agreement-table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
     .agreement-table th,
     .agreement-table td { padding: var(--s-1) var(--s-3); border-bottom: 1px solid var(--hairline); text-align: right; }
@@ -182,7 +197,7 @@
     /* --- Executive KPI summary cards -------------------------------------- */
     .cohort-kpis {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
       gap: var(--s-3);
       margin: var(--s-4) 0 var(--s-6);
     }
@@ -329,7 +344,6 @@
       border: 1px solid var(--hairline);
       border-radius: var(--radius);
       background: var(--sunken);
-      max-width: var(--measure);
     }
     .reading-key > p {
       margin: 0 0 var(--s-3);
@@ -337,13 +351,16 @@
       font-weight: 600;
       color: var(--ink-muted);
     }
+    /* One term per cell, as many columns as the width holds, so the key reads across
+       the page instead of running down a single measure. */
     .reading-key dl {
       display: grid;
-      grid-template-columns: minmax(9rem, auto) 1fr;
-      gap: var(--s-2) var(--s-4);
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr));
+      gap: var(--s-4) var(--s-5);
       margin: 0;
       font-size: var(--step--1);
     }
+    .reading-key dl > div { min-width: 0; }
     .reading-key dt {
       font-family: var(--font-mono);
       font-weight: 600;
@@ -356,7 +373,7 @@
       color: var(--ink-muted);
     }
     .reading-key dd {
-      margin: 0;
+      margin: var(--s-1) 0 0;
       max-width: var(--measure);
       line-height: 1.55;
     }
@@ -393,6 +410,7 @@
       margin: var(--s-3) 0 var(--s-2);
       font-size: var(--step--1);
     }
+    .table-toolbar .column-mode { margin-right: auto; }
     .table-toolbar label {
       display: inline-flex;
       align-items: center;
@@ -727,8 +745,10 @@
       <p>How to read the coded values in the tables above</p>
       <dl>
         {% for entry in nomenclature_legend %}
-          <dt>{{ entry.term }}{% if entry.label %}<span>{{ entry.label }}</span>{% endif %}</dt>
-          <dd>{{ entry.meaning }}</dd>
+          <div>
+            <dt>{{ entry.term }}{% if entry.label %}<span>{{ entry.label }}</span>{% endif %}</dt>
+            <dd>{{ entry.meaning }}</dd>
+          </div>
         {% endfor %}
       </dl>
       {% if show_kestrel_bam_semantics %}
@@ -744,7 +764,9 @@
 
     {% if decision_profile_groups or advntr_evidence_groups %}
     <h2>Run provenance</h2>
+    <div class="provenance-grid">
     {% if decision_profile_groups %}
+    <section>
     <h3>Decision profile groups</h3>
     {% if pooled_decision_metrics_suppressed %}
     <p>Pooled decision-performance plots are suppressed across decision profile hashes.</p>
@@ -765,8 +787,10 @@
       {% endif %}
     </section>
     {% endfor %}
+    </section>
     {% endif %}
     {% if advntr_evidence_groups %}
+    <section>
     <h3>adVNTR artifact-evidence provenance</h3>
     <ul class="advntr-provenance-list">
       {% for group in advntr_evidence_groups %}
@@ -779,7 +803,9 @@
       </li>
       {% endfor %}
     </ul>
+    </section>
     {% endif %}
+    </div>
     {% endif %}
   </main>
 
@@ -950,6 +976,49 @@
           toolbar.className = "table-toolbar no-print";
         }
 
+        /* The per-sample report's column control: fold the headings Python marked
+           `col-fold`, name the full count on the label, default to the shorter set.
+           With no script nothing is folded, and print always shows every column. */
+        var optional = table.querySelectorAll("thead th.col-fold");
+        if (optional.length) {
+          var total = table.querySelectorAll("thead th").length;
+          var group = document.createElement("fieldset");
+          group.className = "column-mode";
+          var legend = document.createElement("legend");
+          legend.textContent = "Columns";
+          group.appendChild(legend);
+          [
+            { id: "essential", label: "Essential (" + (total - optional.length) + ")", folds: true },
+            { id: "all", label: "All (" + total + ")", folds: false }
+          ].forEach(function (choice) {
+            var label = document.createElement("label");
+            var input = document.createElement("input");
+            input.type = "radio";
+            input.name = "columnMode" + index;
+            input.id = "columnMode" + index + "-" + choice.id;
+            input.checked = choice.folds;
+            input.addEventListener("change", function () {
+              table.classList.toggle("essential-columns", choice.folds);
+            });
+            label.appendChild(input);
+            label.appendChild(document.createTextNode(choice.label));
+            group.appendChild(label);
+          });
+          toolbar.appendChild(group);
+          /* Python classes only the headings, so cells fold by column position. */
+          var foldClass = "cohort-fold-" + index;
+          var selectors = [];
+          table.querySelectorAll("thead th").forEach(function (th, position) {
+            if (th.classList.contains("col-fold")) {
+              selectors.push("." + foldClass + ".essential-columns tr > :nth-child(" + (position + 1) + ")");
+            }
+          });
+          var foldStyle = document.createElement("style");
+          foldStyle.textContent = "@media screen { " + selectors.join(", ") + " { display: none; } }";
+          document.head.appendChild(foldStyle);
+          table.classList.add(foldClass, "essential-columns");
+        }
+
         var searchId = "tableSearch_" + index;
         var searchLabel = document.createElement("label");
         searchLabel.setAttribute("for", searchId);
@@ -1102,7 +1171,13 @@
 
       var setters = [];
       document.querySelectorAll("table.sortable").forEach(function (table, index) {
-        var setter = setUpTable(table, index);
+        var setter;
+        try {
+          setter = setUpTable(table, index);
+        } finally {
+          /* Reveal the table even if setting it up failed, so no data is ever hidden. */
+          (table.closest(".table-container") || table.parentNode).classList.add("is-ready");
+        }
         if (setter) {
           setters.push(setter);
         }

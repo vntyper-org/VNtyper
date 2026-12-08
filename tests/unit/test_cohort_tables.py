@@ -602,7 +602,7 @@ def _headings(html: str) -> list[str]:
     """
     import re
 
-    return re.findall(r"<th>(.*?)</th>", html)
+    return re.findall(r"<th\b[^>]*>(.*?)</th>", html)
 
 
 def _cells(html: str) -> list[str]:
@@ -652,3 +652,27 @@ def test_the_call_frequency_table_escapes_every_column() -> None:
     for col in CALL_FREQUENCY_COLUMNS:
         assert _escaped_probe(col) in html, f"Column {col} was not escaped"
         assert _probe(col) not in html, f"Column {col} unescaped probe reached HTML"
+
+
+def test_only_the_non_essential_headings_are_marked_for_folding() -> None:
+    frame = pd.DataFrame([{"Sample": "s1", "Motif": "5", "Nomenclature_Note": "a note"}])
+
+    html = kestrel_table_html(frame)
+
+    assert '<th class="col-fold">Nomenclature_Note</th>' in html
+    assert "<th>Sample</th>" in html
+    assert "<th>Motif</th>" in html
+    assert "col-fold" not in html.split("</thead>")[1], "body cells are folded by position, not by class"
+
+
+def test_the_stats_table_folds_its_secondary_columns() -> None:
+    frame = pd.DataFrame([{"Sample": "s1", "cov_mean": 40.0, "cov_stdev": 3.0}])
+
+    html = stats_table_html(frame)
+
+    assert '<th class="col-fold">cov_stdev</th>' in html
+    assert "<th>cov_mean</th>" in html
+
+
+def test_an_empty_table_is_not_folded() -> None:
+    assert advntr_table_html(pd.DataFrame()) == ""

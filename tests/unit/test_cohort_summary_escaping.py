@@ -262,7 +262,7 @@ def test_the_tables_still_render_as_tables(tmp_path) -> None:
     html = _render(tmp_path, kestrel_df=frame)
 
     assert "<table" in html
-    assert "<th>Sample</th>" in html
+    assert ">Sample</th>" in html
     assert ">s1</td>" in html
     assert html.lstrip().startswith("<!DOCTYPE html>")
 
