@@ -411,7 +411,7 @@ pytestmark = pytest.mark.unit
 # skeleton moves only because the new false Jinja branches contribute surrounding
 # whitespace. Mixed-profile content is pinned separately in
 # ``test_cohort_profile_provenance.py``.
-EXPECTED_FINGERPRINT = "03babd471c62e2efb0fe7166cccf6dc3f3322ec8fe2c0312bf3e665d51e677a3"
+EXPECTED_FINGERPRINT = "17a2085d95a0e62d170f98431a1f5abd524fe9f952bc71ccf7d47d143ae3d336"
 
 _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 #: Normalize the whole rendered field structurally. ``%Z`` is platform-defined: valid
@@ -730,17 +730,17 @@ def test_the_kestrel_table_keeps_its_column_order(tmp_path) -> None:
 
     assert headings == [
         "Sample",
-        "Motif",
+        "Confidence",
+        "Flag",
+        "Depth_Score",
         "Variant",
+        "Motif",
         "POS",
         "REF",
         "ALT",
-        "Motif_sequence",
         "Estimated_Depth_AlternateVariant",
         "Estimated_Depth_Variant_ActiveRegion",
-        "Depth_Score",
-        "Confidence",
-        "Flag",
+        "Motif_sequence",
     ]
 
 
@@ -753,16 +753,16 @@ def test_the_advntr_table_keeps_its_column_order(tmp_path) -> None:
 
     assert headings == [
         "Sample",
-        "VID",
-        "Variant",
+        "Flag",
         "NumberOfSupportingReads",
         "MeanCoverage",
         "Pvalue",
+        "Variant",
+        "VID",
         "RU",
         "POS",
         "REF",
         "ALT",
-        "Flag",
     ]
 
 

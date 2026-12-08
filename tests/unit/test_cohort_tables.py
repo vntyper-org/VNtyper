@@ -141,21 +141,17 @@ def test_a_non_string_is_returned_unchanged(value: object) -> None:
 def test_the_kestrel_display_columns_include_profile_provenance() -> None:
     assert KESTREL_DISPLAY_COLUMNS == (
         "Sample",
-        "Decision_Profile_ID",
-        "Decision_Profile_Revision",
-        "Decision_Profile_SHA256",
-        "Motif",
+        "Nomenclature",
+        "Confidence",
+        "Flag",
+        "Depth_Score",
         "Variant",
+        "Motif",
         "POS",
         "REF",
         "ALT",
-        "Motif_sequence",
         "Estimated_Depth_AlternateVariant",
         "Estimated_Depth_Variant_ActiveRegion",
-        "Depth_Score",
-        "Confidence",
-        "Flag",
-        "Nomenclature",
         "Nomenclature_Tier",
         "Nomenclature_Flags",
         "Nomenclature_Kestrel",
@@ -167,6 +163,10 @@ def test_the_kestrel_display_columns_include_profile_provenance() -> None:
         "Molecular_Identity_Status",
         "Equivalent_Representation_Count",
         "Identity_Hypothesis_Count",
+        "Motif_sequence",
+        "Decision_Profile_ID",
+        "Decision_Profile_Revision",
+        "Decision_Profile_SHA256",
     )
 
 
@@ -175,7 +175,7 @@ def test_the_kestrel_table_renders_its_columns_in_the_declared_order() -> None:
 
     headings = _headings(kestrel_table_html(frame))
 
-    assert headings == ["Sample", "Motif", "Flag"]
+    assert headings == ["Sample", "Flag", "Motif"]
 
 
 def test_one_schema_projected_frame_drives_cohort_html_tsv_csv_and_json(tmp_path) -> None:
@@ -354,13 +354,13 @@ def test_kestrel_missing_cells_render_empty_without_coercing_real_values() -> No
 
     assert cells == [
         "kestrel",
+        "banana and None &lt;remain text&gt;",
+        "False",
         "",
         "",
         "",
         "",
         "0",
-        "False",
-        "banana and None &lt;remain text&gt;",
     ]
     pd.testing.assert_frame_equal(frame, original)
 
@@ -373,21 +373,18 @@ def test_kestrel_missing_cells_render_empty_without_coercing_real_values() -> No
 def test_the_advntr_display_columns_include_profile_provenance() -> None:
     assert ADVNTR_DISPLAY_COLUMNS == (
         "Sample",
-        "Decision_Profile_ID",
-        "Decision_Profile_Revision",
-        "Decision_Profile_SHA256",
-        "VID",
-        "Variant",
+        "Nomenclature",
+        "Flag",
         "NumberOfSupportingReads",
         "MeanCoverage",
         "Pvalue",
+        "Variant",
+        "VID",
         "RU",
         "POS",
         "REF",
         "ALT",
-        "Flag",
         "Evidence_Disposition",
-        "Nomenclature",
         "Nomenclature_Tier",
         "Nomenclature_Flags",
         "Nomenclature_Kestrel",
@@ -399,13 +396,16 @@ def test_the_advntr_display_columns_include_profile_provenance() -> None:
         "Molecular_Identity_Status",
         "Equivalent_Representation_Count",
         "Identity_Hypothesis_Count",
+        "Decision_Profile_ID",
+        "Decision_Profile_Revision",
+        "Decision_Profile_SHA256",
     )
 
 
 def test_the_advntr_table_renders_its_columns_in_the_declared_order() -> None:
     frame = pd.DataFrame([{"Flag": "Not flagged", "Sample": "s1", "VID": "25561"}])
 
-    assert _headings(advntr_table_html(frame)) == ["Sample", "VID", "Flag"]
+    assert _headings(advntr_table_html(frame)) == ["Sample", "Flag", "VID"]
 
 
 def test_the_advntr_table_keeps_identity_insufficient_evidence_visible() -> None:
@@ -459,13 +459,13 @@ def test_advntr_missing_cells_render_empty_without_coercing_real_values() -> Non
 
     assert cells == [
         "advntr",
+        "None and nan &lt;remain text&gt;",
         "",
         "",
         "",
         "",
         "0",
         "False",
-        "None and nan &lt;remain text&gt;",
     ]
     pd.testing.assert_frame_equal(frame, original)
 

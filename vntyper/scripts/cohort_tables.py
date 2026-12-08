@@ -58,19 +58,17 @@ TABLE_CLASSES = "table table-striped sortable"
 #: columns the sample-level reduction writes, most of all - are dropped.
 KESTREL_DISPLAY_COLUMNS: tuple[str, ...] = (
     "Sample",
-    *PROFILE_EXPORT_COLUMNS,
-    "Motif",
+    "Nomenclature",
+    "Confidence",
+    "Flag",
+    "Depth_Score",
     "Variant",
+    "Motif",
     "POS",
     "REF",
     "ALT",
-    "Motif_sequence",
     "Estimated_Depth_AlternateVariant",
     "Estimated_Depth_Variant_ActiveRegion",
-    "Depth_Score",
-    "Confidence",
-    "Flag",
-    "Nomenclature",
     "Nomenclature_Tier",
     "Nomenclature_Flags",
     "Nomenclature_Kestrel",
@@ -79,24 +77,25 @@ KESTREL_DISPLAY_COLUMNS: tuple[str, ...] = (
     "Repeat_Form",
     "Nomenclature_Note",
     *IDENTITY_COLUMNS,
+    "Motif_sequence",
+    *PROFILE_EXPORT_COLUMNS,
 )
 
 #: adVNTR result columns, in display order.
 ADVNTR_DISPLAY_COLUMNS: tuple[str, ...] = (
     "Sample",
-    *PROFILE_EXPORT_COLUMNS,
-    "VID",
-    "Variant",
+    "Nomenclature",
+    "Flag",
     "NumberOfSupportingReads",
     "MeanCoverage",
     "Pvalue",
+    "Variant",
+    "VID",
     "RU",
     "POS",
     "REF",
     "ALT",
-    "Flag",
     "Evidence_Disposition",
-    "Nomenclature",
     "Nomenclature_Tier",
     "Nomenclature_Flags",
     "Nomenclature_Kestrel",
@@ -105,6 +104,7 @@ ADVNTR_DISPLAY_COLUMNS: tuple[str, ...] = (
     "Repeat_Form",
     "Nomenclature_Note",
     *IDENTITY_COLUMNS,
+    *PROFILE_EXPORT_COLUMNS,
 )
 
 #: The one escaping exemption in the whole cohort report: the column
