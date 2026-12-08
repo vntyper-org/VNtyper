@@ -26,8 +26,11 @@ from plotly.offline import get_plotlyjs
 # records and a typo silently drops a report section (AGENTS.md trap 5), so they are
 # named from summary_steps there, never spelled out.
 from vntyper.scripts.cohort_categories import (
+    caller_agreement,
     category_counts,
     complete_sample_categories,
+    order_rows_by_category,
+    positive_confidence_counts,
     sample_categories,
     samples_without_rows,
     unify_advntr_result,
@@ -45,7 +48,11 @@ from vntyper.scripts.cohort_inputs import (
     duplicate_identity,
     load_pipeline_summary_for_sample,
 )
-from vntyper.scripts.cohort_profiles import PROFILE_EXPORT_COLUMNS, group_decision_profiles
+from vntyper.scripts.cohort_profiles import (
+    PROFILE_EXPORT_COLUMNS,
+    group_decision_profiles,
+    group_evidence_provenance,
+)
 from vntyper.scripts.cohort_pseudonyms import (
     _mapping_at,
     pseudonym_settings,
@@ -59,6 +66,7 @@ from vntyper.scripts.cohort_tables import (
     kestrel_table_html,
     stats_table_html,
 )
+from vntyper.scripts.coverage_presentation import coverage_qc_summary
 from vntyper.scripts.length_sensitivity import cohort_kpi_text
 from vntyper.scripts.nomenclature import (
     FLAG_LOW_HAPLOTYPE_RECORD_SUPPORT,
@@ -167,6 +175,7 @@ def generate_cohort_summary_report(
     call_frequency_df=None,
     rare_allele_max_frequency=None,
     length_tier_counts=None,
+    coverage_statuses=None,
 ):
     """
     Generate the cohort summary report combining Kestrel and adVNTR results along with
@@ -196,6 +205,8 @@ def generate_cohort_summary_report(
         Per-sample run-recorded evidence revision and assertion values.
     decision_profile_provenance : sequence of mapping, optional
         Per-sample verified decision-profile ID, revision, and SHA-256.
+    coverage_statuses : iterable of str, optional
+        One coverage QC status token per sample, summarised in the coverage card.
     length_tier_counts : mapping, optional
         ``high``/``caution``/``assessed`` length sensitivity tier counts, or None when
         no sample carries an assessed tier.
@@ -308,8 +319,9 @@ def generate_cohort_summary_report(
     # (a colour span). Every other column is a sample's own string - the sample name most
     # obviously, but the motif, the flag and the alleles too - so it is escaped. Both
     # tables state that per column rather than per table; see cohort_tables.
-    kestrel_html = kestrel_table_html(kestrel_df)
-    advntr_html = advntr_table_html(advntr_df)
+    # Calls first in the HTML only; the exports keep their row order.
+    kestrel_html = kestrel_table_html(order_rows_by_category(kestrel_df, kestrel_sample_results))
+    advntr_html = advntr_table_html(order_rows_by_category(advntr_df, advntr_sample_results))
     if call_frequency_df is None:
         effective_cutoff = 0.05 if rare_allele_max_frequency is None else rare_allele_max_frequency
         call_frequency_df = call_frequency_frame(
@@ -357,6 +369,13 @@ def generate_cohort_summary_report(
         "additional_stats": additional_stats_html,
         "call_frequency_table": call_frequency_html,
         "advntr_evidence_provenance": advntr_evidence_provenance or (),
+        "advntr_evidence_groups": group_evidence_provenance(advntr_evidence_provenance or ()),
+        "kestrel_confidence": positive_confidence_counts(kestrel_df, kestrel_logic),
+        # adVNTR that established no sample was not run; an all-Unestablished crosstab says nothing.
+        "caller_agreement": caller_agreement(kestrel_sample_results, advntr_sample_results)
+        if a_unest < total_advntr
+        else None,
+        "coverage_summary": coverage_qc_summary(coverage_statuses if coverage_statuses is not None else ()),
         "decision_profile_groups": profile_group_context,
         "pooled_decision_metrics_suppressed": pooled_metrics_suppressed,
         "total_samples": len(sample_names or ()),
@@ -623,6 +642,9 @@ def aggregate_cohort(
             call_frequency_df=call_frequency_df,
             rare_allele_max_frequency=rare_allele_max_frequency,
             length_tier_counts=count_length_tiers(additional_stats_list),
+            coverage_statuses=additional_stats_df["cov_coverage_qc"]
+            if "cov_coverage_qc" in additional_stats_df.columns
+            else None,
         )
     finally:
         # In a `finally` because everything above - the config read, the two identity

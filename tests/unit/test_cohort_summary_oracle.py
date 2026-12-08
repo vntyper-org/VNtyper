@@ -411,7 +411,7 @@ pytestmark = pytest.mark.unit
 # skeleton moves only because the new false Jinja branches contribute surrounding
 # whitespace. Mixed-profile content is pinned separately in
 # ``test_cohort_profile_provenance.py``.
-EXPECTED_FINGERPRINT = "17a2085d95a0e62d170f98431a1f5abd524fe9f952bc71ccf7d47d143ae3d336"
+EXPECTED_FINGERPRINT = "20e8fc3d906623736c81e5af32baa039d06160d4763a682ac8a0bbf9ae5de096"
 
 _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 #: Normalize the whole rendered field structurally. ``%Z`` is platform-defined: valid
