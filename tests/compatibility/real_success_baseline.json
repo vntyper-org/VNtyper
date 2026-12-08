@@ -4136,6 +4136,12 @@
       "provenance_commit": "7a6a920e9db5a9266b6e3f6d1726d1965cd14f85",
       "extends": "2.0.51",
       "report_overrides": []
+    },
+    {
+      "version": "2.0.53",
+      "provenance_commit": "a143620266162c5748c75a5021632b56af04aa80",
+      "extends": "2.0.52",
+      "report_overrides": []
     }
   ]
 }
