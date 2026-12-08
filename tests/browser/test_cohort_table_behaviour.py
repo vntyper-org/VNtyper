@@ -50,10 +50,11 @@ FLAGGED_SAMPLES = 4
 
 #: Read the rows a reader can actually see, from one table by index. The vanilla filter
 #: sets ``hidden`` and leaves the row in the document, so presence is not visibility -
-#: and the index matters because the cohort report has three tables and a bare
-#: ``table tbody tr`` would pool the Kestrel table's rows with the adVNTR table's.
+#: and the index matters because the cohort report has several result tables and a bare
+#: ``table tbody tr`` would pool the Kestrel table's rows with the adVNTR table's. Only the
+#: ``sortable`` result tables count; the caller-agreement summary is a plain table.
 _VISIBLE_ROWS = """
-(index) => Array.from(document.querySelectorAll("table")[index].tBodies[0].rows)
+(index) => Array.from(document.querySelectorAll("table.sortable")[index].tBodies[0].rows)
     .filter(e => e.offsetParent !== null)
     .map(e => e.textContent.replace(/\\s+/g, ' ').trim())
 """
@@ -267,10 +268,10 @@ def test_no_control_exists_at_all_when_no_script_ran(
 ) -> None:
     """With scripting off, every row of every table is visible and nothing is offered.
 
-    This is the correct fallback and it is the reason the toolbar is built by the script
-    rather than written into the markup: a search box that cannot search and a pager
-    that cannot page are controls that lie about what the reader can do, and a printed
-    copy would carry them.
+    This is the correct fallback and it is the reason the toolbar is filled by the script:
+    the markup carries only empty, hidden slots. A search box that cannot search and a
+    pager that cannot page are controls that lie about what the reader can do, and a
+    printed copy would carry them.
     """
     context = browser.new_context(java_script_enabled=False)
     try:
@@ -278,7 +279,10 @@ def test_no_control_exists_at_all_when_no_script_ran(
         page.goto(rendered_cohort_report.as_uri(), wait_until="load")
 
         assert page.locator(SEARCH).count() == 0, "a search box exists that cannot search"
-        assert page.locator(".table-pager").count() == 0, "a pager exists that cannot page"
+        assert page.locator(".table-pager:not(:empty)").count() == 0, "a pager exists that cannot page"
+        assert not any(slot.is_visible() for slot in page.locator(".table-pager, .table-toolbar").all()), (
+            "an empty control slot takes up space without a script to fill it"
+        )
         assert len(_visible(page)) == CLEAN_SAMPLES + FLAGGED_SAMPLES, (
             "some rows are withheld from a reader who has no way to ask for them"
         )
@@ -309,3 +313,36 @@ def test_the_printed_page_still_says_how_many_rows_it_is_withholding(
     assert not page.locator(NEXT).is_visible(), "a printed page offers a Next button"
     assert not page.locator(PREVIOUS).is_visible(), "a printed page offers a Previous button"
     assert not page.locator(SEARCH).is_visible(), "a printed page offers a search box"
+
+
+def test_paging_keeps_the_table_height_until_the_rows_change(
+    rendered_cohort_report: Path,
+    open_report: Callable[..., Page],
+) -> None:
+    """A short last page does not collapse the layout; a new search releases the lock."""
+    page = open_report(rendered_cohort_report, offline=True)
+    container = page.locator(".table-container").first
+    full_height = container.evaluate("e => e.offsetHeight")
+
+    page.click(NEXT)
+
+    assert container.evaluate("e => e.style.minHeight") == f"{full_height}px"
+
+    page.fill(SEARCH, "sample")
+
+    assert container.evaluate("e => e.style.minHeight") == ""
+
+
+def test_the_control_slots_are_filled_in_place(
+    rendered_cohort_report: Path,
+    open_report: Callable[..., Page],
+) -> None:
+    """Each result table has exactly one toolbar before and one pager after it."""
+    page = open_report(rendered_cohort_report, offline=True)
+
+    tables = page.locator("table.sortable").count()
+
+    assert page.locator(".table-toolbar").count() == tables
+    assert page.locator(".table-pager").count() == tables
+    assert page.locator(".table-toolbar:empty, .table-pager:empty").count() == 0
+    assert page.locator(".table-container + .table-pager").count() == tables

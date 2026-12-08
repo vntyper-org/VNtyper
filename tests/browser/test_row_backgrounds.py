@@ -134,7 +134,7 @@ def test_the_cohort_rows_alternate(
     """
     page = open_report(rendered_cohort_report, offline=True)
 
-    backgrounds: list[str] = page.eval_on_selector_all("table tbody tr", _ROW_BACKGROUNDS)
+    backgrounds: list[str] = page.eval_on_selector_all("table.sortable tbody tr", _ROW_BACKGROUNDS)
 
     assert len(backgrounds) >= 4, f"the cohort fixture rendered {len(backgrounds)} rows; four are needed"
     assert backgrounds[0] != backgrounds[1], f"the cohort report lost its stripes: {backgrounds}"
