@@ -262,8 +262,9 @@ def positive_confidence_counts(frame: pd.DataFrame, logic_config: dict[str, Any]
     verdicts = annotated.groupby("Sample")["__row_result"].apply(set)
     positive = verdicts[
         verdicts.apply(
-            lambda results: aggregate_sample_category([unify_kestrel_result(result) for result in results])
-            == "Positive"
+            lambda results: (
+                aggregate_sample_category([unify_kestrel_result(result) for result in results]) == "Positive"
+            )
         )
     ]
     high = int(positive.apply(lambda results: "High_Precision" in results).sum())
