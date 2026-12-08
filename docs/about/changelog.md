@@ -4,7 +4,12 @@ All notable changes to VNtyper 2 are documented on this page.
 
 ## Unreleased
 
-No unreleased changes.
+### Cohort report
+
+- **Triage layout**: `cohort_summary.html` now uses the full window width, lists positive samples first in the Kestrel and adVNTR tables, and leads each table with `Nomenclature`, `Confidence` (Kestrel) and `Flag`; the decision-profile columns move to the end. CSV, TSV and JSON exports keep their row and column order.
+- **New summaries**: a Kestrel and adVNTR agreement table (when adVNTR ran), a per-sample VNTR coverage QC count, and a Kestrel confidence card splitting unflagged positives into high and low precision. Flagged calls are shown beside the positive count and are not counted as positives.
+- **Fix**: the former "High Precision Calls" card counted every unflagged Kestrel positive, low precision included.
+- **Run provenance**: decision-profile and adVNTR evidence provenance move to the end of the report, grouped, with sample lists collapsed.
 
 ## 2.0.52 (2026-11-16)
 
