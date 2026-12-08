@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -15,6 +16,8 @@ PROFILE_ID_COLUMN = "Decision_Profile_ID"
 PROFILE_REVISION_COLUMN = "Decision_Profile_Revision"
 PROFILE_SHA256_COLUMN = "Decision_Profile_SHA256"
 PROFILE_EXPORT_COLUMNS = (PROFILE_ID_COLUMN, PROFILE_REVISION_COLUMN, PROFILE_SHA256_COLUMN)
+logger = logging.getLogger(__name__)
+
 _SHA256 = re.compile(r"[0-9a-f]{64}\Z")
 
 
@@ -108,3 +111,22 @@ def group_decision_profiles(entries: Sequence[Mapping[str, object]]) -> tuple[Co
         CohortDecisionProfileGroup(profile_id, revision, sha256, tuple(samples))
         for sha256, (profile_id, revision, samples) in grouped.items()
     )
+
+
+def group_evidence_provenance(items: Sequence[Mapping[str, object]]) -> list[dict[str, object]]:
+    """Group per-sample adVNTR evidence provenance by revision and assertion.
+
+    Args:
+        items: Mappings carrying ``sample``, ``revision`` and ``assertion``.
+
+    Returns:
+        One dict per distinct ``(revision, assertion)`` in first-seen order, with
+        ``revision``, ``assertion``, ``samples`` (input order) and ``count``.
+    """
+    grouped: dict[tuple[object, object], list[object]] = {}
+    for item in items:
+        grouped.setdefault((item.get("revision"), item.get("assertion")), []).append(item.get("sample"))
+    return [
+        {"revision": revision, "assertion": assertion, "samples": samples, "count": len(samples)}
+        for (revision, assertion), samples in grouped.items()
+    ]
