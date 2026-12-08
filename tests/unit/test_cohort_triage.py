@@ -170,7 +170,7 @@ def test_coverage_summary_of_nothing_is_empty() -> None:
 
 
 def test_evidence_provenance_is_grouped_in_first_seen_order() -> None:
-    items = [
+    items: list[dict[str, object]] = [
         {"sample": "a", "revision": "r1", "assertion": "x"},
         {"sample": "b", "revision": "r2", "assertion": "x"},
         {"sample": "c", "revision": "r1", "assertion": "x"},
