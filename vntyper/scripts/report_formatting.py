@@ -852,6 +852,8 @@ def escape_frame_cells(df: pd.DataFrame, html_columns: tuple[str, ...] = ()) -> 
         escaped[column] = escaped[column].map(
             lambda cell: html.escape(cell, quote=True) if isinstance(cell, str) else cell
         )
+    # Headings are data too: a coverage key from pipeline_summary.json becomes a column name.
+    escaped.columns = [html.escape(c, quote=True) if isinstance(c, str) else c for c in escaped.columns]
     return escaped
 
 

@@ -128,15 +128,21 @@ def sample_categories(
         pd.Series: One category per sample, indexed by sample name.
     """
     if not frame.empty and "Sample" in frame.columns:
-        annotated = frame.copy()
-        annotated["Sample"] = annotated["Sample"].astype(str)
-        annotated["__row_result"] = annotated.apply(
-            lambda row: compute_algorithm_result(pd.DataFrame([row]), logic_config),
-            axis=1,
-        )
+        annotated = _annotated_rows(frame, logic_config)
         annotated["__unified"] = annotated["__row_result"].apply(unify)
         return annotated.groupby("Sample")["__unified"].apply(list).apply(aggregate_sample_category)
     return pd.Series(dtype=str)
+
+
+def _annotated_rows(frame: pd.DataFrame, logic_config: dict[str, Any]) -> pd.DataFrame:
+    """Copy ``frame`` with string samples and each row's rule verdict in ``__row_result``."""
+    annotated = frame.copy()
+    annotated["Sample"] = annotated["Sample"].astype(str)
+    annotated["__row_result"] = annotated.apply(
+        lambda row: compute_algorithm_result(pd.DataFrame([row]), logic_config),
+        axis=1,
+    )
+    return annotated
 
 
 def complete_sample_categories(categories: pd.Series, sample_names: Sequence[str]) -> pd.Series:
@@ -190,3 +196,96 @@ def category_counts(categories: pd.Series) -> tuple[int, int, int, int, int]:
     negative = counts.get("Negative", 0)
     unestablished = counts.get(UNESTABLISHED_CATEGORY, 0)
     return positive, flagged, negative, unestablished, positive + flagged + negative + unestablished
+
+
+#: The order the categories are listed in triage views: calls first, negatives last.
+CATEGORY_ORDER: tuple[str, ...] = ("Positive", "Positive_Flagged", UNESTABLISHED_CATEGORY, "Negative")
+
+
+def caller_agreement(kestrel: pd.Series, advntr: pd.Series) -> dict[str, Any]:
+    """Cross-tabulate the per-sample Kestrel and adVNTR categories.
+
+    A sample missing from one side counts as Unestablished on that side.
+
+    Args:
+        kestrel: One Kestrel category per sample, indexed by sample name.
+        advntr: One adVNTR category per sample, indexed by sample name.
+
+    Returns:
+        dict: ``columns`` (the adVNTR categories in :data:`CATEGORY_ORDER`), ``rows`` (one
+        dict per Kestrel category with ``category``, ordered ``cells`` and ``total``),
+        ``column_totals`` and ``total``.
+    """
+    # Sample names compare as text, so a numeric-looking name matches across callers.
+    kestrel = kestrel.rename(index=str)
+    advntr = advntr.rename(index=str)
+    samples = list(dict.fromkeys([*kestrel.index, *advntr.index]))
+    pairs = pd.DataFrame(
+        {
+            "kestrel": kestrel.reindex(samples).fillna(UNESTABLISHED_CATEGORY),
+            "advntr": advntr.reindex(samples).fillna(UNESTABLISHED_CATEGORY),
+        }
+    )
+    table = pd.crosstab(pairs["kestrel"], pairs["advntr"]).reindex(
+        index=list(CATEGORY_ORDER), columns=list(CATEGORY_ORDER), fill_value=0
+    )
+    rows = [
+        {
+            "category": category,
+            "cells": [int(value) for value in table.loc[category]],
+            "total": int(table.loc[category].sum()),
+        }
+        for category in CATEGORY_ORDER
+    ]
+    return {
+        "columns": list(CATEGORY_ORDER),
+        "rows": rows,
+        "column_totals": [int(table[column].sum()) for column in CATEGORY_ORDER],
+        "total": int(table.to_numpy().sum()),
+    }
+
+
+def positive_confidence_counts(frame: pd.DataFrame, logic_config: dict[str, Any]) -> dict[str, int]:
+    """Split the samples whose Kestrel category is Positive by precision.
+
+    A Positive sample counts as ``high`` when any of its rows evaluates to
+    ``High_Precision``, otherwise as ``low``. Flagged calls are not positive and are not
+    counted.
+
+    Args:
+        frame: Kestrel result rows. Not modified.
+        logic_config: The Kestrel ``algorithm_logic`` entry.
+
+    Returns:
+        dict[str, int]: ``{"high": n, "low": m}``.
+    """
+    if frame.empty or "Sample" not in frame.columns:
+        return {"high": 0, "low": 0}
+    annotated = _annotated_rows(frame, logic_config)
+    verdicts = annotated.groupby("Sample")["__row_result"].apply(set)
+    positive = verdicts[
+        verdicts.apply(
+            lambda results: (
+                aggregate_sample_category([unify_kestrel_result(result) for result in results]) == "Positive"
+            )
+        )
+    ]
+    high = int(positive.apply(lambda results: "High_Precision" in results).sum())
+    return {"high": high, "low": len(positive) - high}
+
+
+def order_rows_by_category(frame: pd.DataFrame, categories: pd.Series) -> pd.DataFrame:
+    """Stably reorder result rows so samples run Positive, Positive_Flagged, Unestablished, Negative.
+
+    Args:
+        frame: Result rows. Not modified.
+        categories: One category per sample, indexed by sample name (as strings).
+
+    Returns:
+        pd.DataFrame: A reordered copy; an unchanged copy without a ``Sample`` column.
+    """
+    if "Sample" not in frame.columns:
+        return frame.copy()
+    rank = {category: position for position, category in enumerate(CATEGORY_ORDER)}
+    keys = frame["Sample"].astype(str).map(categories.rename(index=str)).map(rank).fillna(len(rank))
+    return frame.iloc[keys.reset_index(drop=True).sort_values(kind="stable").index].copy()

@@ -153,6 +153,8 @@ def test_mixed_profile_cohort_exports_hashes_and_separates_decision_metrics(tmp_
     assert "Pooled decision-performance plots are suppressed across decision profile hashes." in rendered
     assert rendered.count("Profile-specific Kestrel summary") == 2
     assert rendered.count("Profile-specific adVNTR summary") == 2
+    assert "Kestrel confidence" not in rendered, "a pooled confidence split is drawn across decision profiles"
+    assert "Kestrel and adVNTR agreement" not in rendered
 
 
 def test_legacy_cohort_profile_fields_never_infer_the_current_package(tmp_path: Path) -> None:

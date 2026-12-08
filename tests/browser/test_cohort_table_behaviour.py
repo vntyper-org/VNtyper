@@ -50,10 +50,11 @@ FLAGGED_SAMPLES = 4
 
 #: Read the rows a reader can actually see, from one table by index. The vanilla filter
 #: sets ``hidden`` and leaves the row in the document, so presence is not visibility -
-#: and the index matters because the cohort report has three tables and a bare
-#: ``table tbody tr`` would pool the Kestrel table's rows with the adVNTR table's.
+#: and the index matters because the cohort report has several result tables and a bare
+#: ``table tbody tr`` would pool the Kestrel table's rows with the adVNTR table's. Only the
+#: ``sortable`` result tables count; the caller-agreement summary is a plain table.
 _VISIBLE_ROWS = """
-(index) => Array.from(document.querySelectorAll("table")[index].tBodies[0].rows)
+(index) => Array.from(document.querySelectorAll("table.sortable")[index].tBodies[0].rows)
     .filter(e => e.offsetParent !== null)
     .map(e => e.textContent.replace(/\\s+/g, ' ').trim())
 """
@@ -267,10 +268,10 @@ def test_no_control_exists_at_all_when_no_script_ran(
 ) -> None:
     """With scripting off, every row of every table is visible and nothing is offered.
 
-    This is the correct fallback and it is the reason the toolbar is built by the script
-    rather than written into the markup: a search box that cannot search and a pager
-    that cannot page are controls that lie about what the reader can do, and a printed
-    copy would carry them.
+    This is the correct fallback and it is the reason the toolbar is filled by the script:
+    the markup carries only empty, hidden slots. A search box that cannot search and a
+    pager that cannot page are controls that lie about what the reader can do, and a
+    printed copy would carry them.
     """
     context = browser.new_context(java_script_enabled=False)
     try:
@@ -278,7 +279,10 @@ def test_no_control_exists_at_all_when_no_script_ran(
         page.goto(rendered_cohort_report.as_uri(), wait_until="load")
 
         assert page.locator(SEARCH).count() == 0, "a search box exists that cannot search"
-        assert page.locator(".table-pager").count() == 0, "a pager exists that cannot page"
+        assert page.locator(".table-pager:not(:empty)").count() == 0, "a pager exists that cannot page"
+        assert not any(slot.is_visible() for slot in page.locator(".table-pager, .table-toolbar").all()), (
+            "an empty control slot takes up space without a script to fill it"
+        )
         assert len(_visible(page)) == CLEAN_SAMPLES + FLAGGED_SAMPLES, (
             "some rows are withheld from a reader who has no way to ask for them"
         )
@@ -309,3 +313,99 @@ def test_the_printed_page_still_says_how_many_rows_it_is_withholding(
     assert not page.locator(NEXT).is_visible(), "a printed page offers a Next button"
     assert not page.locator(PREVIOUS).is_visible(), "a printed page offers a Previous button"
     assert not page.locator(SEARCH).is_visible(), "a printed page offers a search box"
+
+
+def test_paging_keeps_the_table_height_until_the_rows_change(
+    rendered_cohort_report: Path,
+    open_report: Callable[..., Page],
+) -> None:
+    """A short last page does not collapse the layout; a new search releases the lock."""
+    page = open_report(rendered_cohort_report, offline=True)
+    container = page.locator(".table-container").first
+    full_height = container.evaluate("e => e.offsetHeight")
+
+    page.click(NEXT)
+
+    assert container.evaluate("e => e.style.minHeight") == f"{full_height}px"
+
+    page.fill(SEARCH, "sample")
+
+    assert container.evaluate("e => e.style.minHeight") == ""
+
+
+def test_the_control_slots_are_filled_in_place(
+    rendered_cohort_report: Path,
+    open_report: Callable[..., Page],
+) -> None:
+    """Each result table has exactly one toolbar before and one pager after it."""
+    page = open_report(rendered_cohort_report, offline=True)
+
+    tables = page.locator("table.sortable").count()
+
+    assert page.locator(".table-toolbar").count() == tables
+    assert page.locator(".table-pager").count() == tables
+    assert page.locator(".table-toolbar:empty, .table-pager:empty").count() == 0
+    assert page.locator(".table-container + .table-pager").count() == tables
+
+
+def test_the_tables_open_on_their_essential_columns_and_offer_all(
+    rendered_cohort_report: Path,
+    open_report: Callable[..., Page],
+) -> None:
+    """Like the per-sample report: essential columns first, every column one click away."""
+    page = open_report(rendered_cohort_report, offline=True)
+    heading = page.locator("table.sortable").first.locator("th", has_text="Nomenclature_Note")
+    cell = page.locator("table.sortable").first.locator("td", has_text="note_000").first
+
+    assert page.locator("#columnMode0-essential").is_checked()
+    assert not heading.is_visible(), "a folded column is shown by default"
+    assert not cell.is_visible(), "a folded column's cells are shown under a hidden heading"
+
+    page.check("#columnMode0-all")
+
+    assert heading.is_visible()
+    assert cell.is_visible()
+
+    page.check("#columnMode0-essential")
+    page.emulate_media(media="print")
+
+    assert heading.is_visible(), "paper drops a column the cohort report has no appendix for"
+    assert cell.is_visible()
+
+
+def test_printed_tables_are_not_clipped_to_a_scroll_box(
+    rendered_cohort_report: Path,
+    open_report: Callable[..., Page],
+) -> None:
+    """The 75vh scroll box and the sticky header are screen-only."""
+    page = open_report(rendered_cohort_report, offline=True)
+    page.emulate_media(media="print")
+    container = page.locator(".table-container").first
+
+    assert container.evaluate("e => getComputedStyle(e).maxHeight") == "none"
+    assert container.evaluate("e => getComputedStyle(e).overflowY") == "visible"
+    assert container.evaluate("e => getComputedStyle(e.querySelector('thead th')).position") == "static"
+
+
+def test_every_table_is_revealed_even_if_one_fails_to_set_up(
+    rendered_cohort_report: Path,
+    browser,
+) -> None:
+    """A table whose setup throws must not leave the other tables hidden."""
+    context = browser.new_context()
+    try:
+        page = context.new_page()
+        page.add_init_script(
+            "document.addEventListener('DOMContentLoaded', () => {"
+            " Object.defineProperty(document.querySelector('table.sortable'), 'tBodies',"
+            " { get() { throw new Error('boom'); } }); }, { capture: true });"
+        )
+        page.goto(rendered_cohort_report.as_uri(), wait_until="load")
+
+        hidden = page.evaluate(
+            "[...document.querySelectorAll('table.sortable')]"
+            ".filter(t => getComputedStyle(t).visibility === 'hidden').length"
+        )
+        assert hidden == 0
+    finally:
+        context.close()

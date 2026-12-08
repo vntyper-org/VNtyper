@@ -23,6 +23,14 @@
        The token layer, and the viewport meta, are shared with the per-sample report.
        What is left below is what only this report has. -->
   {% include "_report_base.html" %}
+  <!-- Marks a scripted page before first paint so the table control slots keep their space. -->
+  <script>
+    document.documentElement.classList.add("js");
+    /* Fail open: once the page has loaded, reveal every table, even if the table script never ran. */
+    window.addEventListener("load", function () {
+      document.querySelectorAll(".table-container").forEach(function (c) { c.classList.add("is-ready"); });
+    });
+  </script>
 
   {% if plotly_library %}
   <!-- Plotly is embedded once. Each chart fragment is rendered with
@@ -31,10 +39,12 @@
   {% endif %}
 
   <style>
+    /* Full viewport width: the result tables are far wider than any fixed cap. Prose
+       blocks keep their own `max-width: var(--measure)`. */
     .container {
-      max-width: 1280px;
+      max-width: none;
       margin-inline: auto;
-      padding: var(--s-6) var(--s-5) var(--s-8);
+      padding: var(--s-6) clamp(1rem, 3vw, 3rem) var(--s-8);
     }
     h1 {
       font-size: clamp(1.5rem, 1.1rem + 2vw, var(--step-3));
@@ -86,7 +96,6 @@
       border-radius: var(--radius);
       font-size: var(--step--1);
       line-height: 1.55;
-      max-width: var(--measure);
     }
     .advntr-provenance-list li {
       margin: 0;
@@ -102,9 +111,16 @@
       border: 1px solid var(--hairline);
       border-radius: var(--radius);
       background: var(--sunken);
-      max-width: var(--measure);
     }
-    .decision-profile-group h3 {
+    /* The two provenance records sit side by side and share the page width. */
+    .provenance-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 32rem), 1fr));
+      gap: var(--s-4) var(--s-5);
+      align-items: start;
+    }
+    .provenance-grid > section { min-width: 0; }
+    .decision-profile-group h4 {
       margin: 0 0 var(--s-2);
       font-size: var(--step-0);
       font-weight: 600;
@@ -129,10 +145,71 @@
       width: 100%;
       margin: var(--s-3) 0 var(--s-5);
     }
+    /* Screen only: paper must not clip a table to a scroll box or pin its header. */
+    @media screen {
+      .table-container {
+        max-height: 75vh;
+        overflow: auto;
+      }
+      .table-container thead th {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+      }
+    }
+    /* Toolbar and pager slots are rendered server-side so the script fills them in place
+       instead of shifting the page after first paint. Without the script they stay empty
+       and are hidden, so no dead control is shown; the `js` class set in the head keeps
+       their space reserved until the script fills them. */
+    .table-toolbar:empty,
+    .table-pager:empty { display: none; }
+    /* The same floor holds once filled, so the reserved space never shrinks away. */
+    .js .table-toolbar { min-height: 2.75rem; }
+    .js .table-pager { min-height: 2.25rem; }
+    .js .table-toolbar:empty,
+    .js .table-pager:empty { display: block; }
+    /* Until paging has run, a scripted page keeps the full table invisible but laid out,
+       so its rows never flash and its columns do not shift when paging hides them. */
+    @media screen {
+      .js .table-container:not(.is-ready) > table.sortable { visibility: hidden; }
+    }
+    /* --- Triage overview: caller agreement and coverage -------------------- */
+    .triage-overview {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 32rem), 1fr));
+      gap: var(--s-4);
+      margin: 0 0 var(--s-6);
+    }
+    .triage-card {
+      padding: var(--s-3) var(--s-4);
+      border: 1px solid var(--hairline);
+      border-radius: var(--radius);
+      background: var(--surface);
+      min-width: 0;
+    }
+    .triage-card h2 { margin-top: 0; }
+    .agreement-scroll { overflow-x: auto; }
+
+    .agreement-table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    .agreement-table th,
+    .agreement-table td { padding: var(--s-1) var(--s-3); border-bottom: 1px solid var(--hairline); text-align: right; }
+    .agreement-table th[scope="row"] { text-align: left; }
+    .coverage-list { list-style: none; padding: 0; margin: 0 0 var(--s-3); font-variant-numeric: tabular-nums; }
+    .coverage-bar {
+      display: flex;
+      height: 0.75rem;
+      border-radius: var(--radius);
+      overflow: hidden;
+      background: var(--hairline);
+    }
+    .coverage-segment { background: var(--state-none); min-width: 3px; }
+    .coverage-segment.tone-ok { background: var(--state-ok); }
+    .coverage-segment.tone-caution { background: var(--state-caution); }
+    .coverage-segment + .coverage-segment { border-left: 2px solid var(--surface); }
     /* --- Executive KPI summary cards -------------------------------------- */
     .cohort-kpis {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
       gap: var(--s-3);
       margin: var(--s-4) 0 var(--s-6);
     }
@@ -279,7 +356,6 @@
       border: 1px solid var(--hairline);
       border-radius: var(--radius);
       background: var(--sunken);
-      max-width: var(--measure);
     }
     .reading-key > p {
       margin: 0 0 var(--s-3);
@@ -287,13 +363,16 @@
       font-weight: 600;
       color: var(--ink-muted);
     }
+    /* One term per cell, as many columns as the width holds, so the key reads across
+       the page instead of running down a single measure. */
     .reading-key dl {
       display: grid;
-      grid-template-columns: minmax(9rem, auto) 1fr;
-      gap: var(--s-2) var(--s-4);
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr));
+      gap: var(--s-4) var(--s-5);
       margin: 0;
       font-size: var(--step--1);
     }
+    .reading-key dl > div { min-width: 0; }
     .reading-key dt {
       font-family: var(--font-mono);
       font-weight: 600;
@@ -306,7 +385,7 @@
       color: var(--ink-muted);
     }
     .reading-key dd {
-      margin: 0;
+      margin: var(--s-1) 0 0;
       max-width: var(--measure);
       line-height: 1.55;
     }
@@ -343,6 +422,7 @@
       margin: var(--s-3) 0 var(--s-2);
       font-size: var(--step--1);
     }
+    .table-toolbar .column-mode { margin-right: auto; }
     .table-toolbar label {
       display: inline-flex;
       align-items: center;
@@ -410,16 +490,29 @@
       </div>
       <div class="kpi-card">
         <div class="kpi-label">Kestrel Positive</div>
-        <div class="kpi-value">{{ kestrel_counts.positive + kestrel_counts.flagged }}</div>
+        <div class="kpi-value">{{ kestrel_counts.positive }}</div>
         <div class="kpi-sub">
-          {{ "{:.1f}".format((kestrel_counts.positive + kestrel_counts.flagged) / total_samples * 100) }}% positive rate
+          {{ "{:.1f}".format(kestrel_counts.positive / total_samples * 100) }}% of samples;
+          + {{ kestrel_counts.flagged }} flagged, not counted
         </div>
       </div>
+      {% if kestrel_confidence %}
       <div class="kpi-card">
-        <div class="kpi-label">High Precision Calls</div>
-        <div class="kpi-value">{{ kestrel_counts.positive }}</div>
-        <div class="kpi-sub">Confidence grade Finding</div>
+        <div class="kpi-label">Kestrel confidence</div>
+        <div class="kpi-value">{{ kestrel_confidence.high }} high · {{ kestrel_confidence.low }} low</div>
+        <div class="kpi-sub">precision, of {{ kestrel_counts.positive }} unflagged Kestrel positives</div>
       </div>
+      {% endif %}
+      {% if caller_agreement %}
+      <div class="kpi-card">
+        <div class="kpi-label">adVNTR Positive</div>
+        <div class="kpi-value">{{ advntr_counts.positive }}</div>
+        <div class="kpi-sub">
+          {{ caller_agreement.rows[0].cells[0] }} also positive by Kestrel;
+          + {{ advntr_counts.flagged }} flagged, not counted
+        </div>
+      </div>
+      {% endif %}
       <div class="kpi-card">
         <div class="kpi-label">adVNTR Genotyped</div>
         <div class="kpi-value">{{ advntr_counts.positive + advntr_counts.flagged + advntr_counts.negative }}</div>
@@ -432,39 +525,85 @@
         <div class="kpi-sub">{{ length_tier_kpi.detail }}</div>
       </div>
       {% endif %}
+      {% if coverage_summary %}
+      <div class="kpi-card">
+        <div class="kpi-label">Coverage</div>
+        {% set coverage_kpi_total = coverage_summary | sum(attribute="count") %}
+        {% set adequate = coverage_summary | selectattr("status", "equalto", "PASS") | map(attribute="count") | sum %}
+        <div class="kpi-value">{{ adequate }} adequate</div>
+        <div class="kpi-sub">
+          {% for entry in coverage_summary if entry.status != "PASS" %}
+          {{ entry.count }} {{ entry.word | lower }}{% if not loop.last %} ·{% endif %}
+          {% endfor %}
+          {% if coverage_kpi_total != total_samples %}
+          ; {{ coverage_kpi_total }} of {{ total_samples }} samples have a coverage QC
+          {% endif %}
+        </div>
+      </div>
+      {% endif %}
     </div>
     {% endif %}
 
-    {% if advntr_evidence_provenance %}
-    <h2>adVNTR artifact-evidence provenance</h2>
-    <ul class="advntr-provenance-list">
-      {% for item in advntr_evidence_provenance %}
-      <li>
-        <strong>{{ item.sample }}:</strong> {{ item.revision }}
-        {% if item.assertion %} — {{ item.assertion }}{% endif %}
-      </li>
-      {% endfor %}
-    </ul>
-    {% endif %}
-    {% if decision_profile_groups %}
-    <h2>Decision profile groups</h2>
-    {% if pooled_decision_metrics_suppressed %}
-    <p>Pooled decision-performance plots are suppressed across decision profile hashes.</p>
-    {% endif %}
-    {% for group in decision_profile_groups %}
-    <section class="decision-profile-group">
-      <h3>{{ group.profile_id }} — revision {{ group.revision }}</h3>
-      <p><strong>Decision profile SHA-256:</strong> {{ group.sha256 }}</p>
-      <p><strong>Samples:</strong> {{ group.samples | join(", ") }}</p>
-      {% if pooled_decision_metrics_suppressed %}
-      <h4>Profile-specific Kestrel summary</h4>
-      <div class="plot">{{ group.kestrel_plot | safe }}</div>
-      <h4>Profile-specific adVNTR summary</h4>
-      <div class="plot">{{ group.advntr_plot | safe }}</div>
+    {% if caller_agreement or coverage_summary %}
+    <div class="triage-overview">
+      {% if caller_agreement %}
+      <section class="triage-card" aria-labelledby="agreementHeading">
+        <h2 id="agreementHeading">Kestrel and adVNTR agreement</h2>
+        <div class="agreement-scroll" tabindex="0" role="region" aria-labelledby="agreementHeading">
+          <table class="agreement-table">
+            <caption class="kpi-sub">Samples per Kestrel category (rows) and adVNTR category (columns)</caption>
+            <thead>
+              <tr>
+                <th scope="col">Kestrel \ adVNTR</th>
+                {% for column in caller_agreement.columns %}
+                <th scope="col">{{ column | replace("_", " ") }}</th>
+                {% endfor %}
+                <th scope="col">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in caller_agreement.rows %}
+              <tr>
+                <th scope="row">{{ row.category | replace("_", " ") }}</th>
+                {% for cell in row.cells %}<td>{{ cell }}</td>{% endfor %}
+                <td>{{ row.total }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+            <tfoot>
+              <tr>
+                <th scope="row">Total</th>
+                {% for cell in caller_agreement.column_totals %}<td>{{ cell }}</td>{% endfor %}
+                <td>{{ caller_agreement.total }}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </section>
       {% endif %}
-    </section>
-    {% endfor %}
+      {% if coverage_summary %}
+      {% set coverage_total = coverage_summary | sum(attribute="count") %}
+      <section class="triage-card" aria-labelledby="coverageHeading">
+        <h2 id="coverageHeading">VNTR coverage</h2>
+        <ul class="coverage-list">
+          {% for entry in coverage_summary %}
+          <li><strong>{{ entry.word }}</strong> ({{ entry.status }}): {{ entry.count }}
+            ({{ "{:.1f}".format(entry.count / coverage_total * 100) }}%)</li>
+          {% endfor %}
+        </ul>
+        <div class="coverage-bar" role="img"
+             aria-label="Coverage QC across {{ coverage_total }} samples:
+             {%- for entry in coverage_summary %} {{ entry.word }} {{ entry.count }}
+             {{- "," if not loop.last }}{% endfor %}">
+          {% for entry in coverage_summary %}
+          <div class="coverage-segment tone-{{ entry.tone }}" style="flex-grow: {{ entry.count }}"></div>
+          {% endfor %}
+        </div>
+      </section>
+      {% endif %}
+    </div>
     {% endif %}
+
     <!-- Custom switch for toggling flagged values, aligned to the left.
          Default state is unchecked (flagged rows hidden).
 
@@ -485,9 +624,11 @@
     <h2>Kestrel Results</h2>{# The pre-rendered table carries the complete molecular-identity quartet;
       the template performs no inference or client-side completion. #}
     {% if kestrel_positive and kestrel_positive.strip() %}
+    <div class="table-toolbar no-print"></div>
     <div class="table-container">
       {{ kestrel_positive | safe }}
     </div>
+    <div class="table-pager"></div>
     {% else %}
     <p class="table-status">No Kestrel variant calls were recorded across this cohort.</p>
     {% endif %}
@@ -507,7 +648,7 @@
             <span class="breakdown-badge badge-finding">Positive</span>
             <span class="breakdown-count">{{ kestrel_counts.positive }}</span>
             <span class="breakdown-pct">({{ "{:.1f}".format(kestrel_counts.positive / total_samples * 100) }}%)</span>
-            <span class="breakdown-desc">High precision pathogenic variant</span>
+            <span class="breakdown-desc">Unflagged call, high or low precision</span>
           </div>
           <div class="breakdown-item">
             <span class="breakdown-badge badge-caution">Positive (Flagged)</span>
@@ -541,9 +682,11 @@
 
     <h2>adVNTR Results</h2>{# The same server-rendered quartet contract applies here without JavaScript/network. #}
     {% if advntr_positive and advntr_positive.strip() %}
+    <div class="table-toolbar no-print"></div>
     <div class="table-container">
       {{ advntr_positive | safe }}
     </div>
+    <div class="table-pager"></div>
     {% else %}
     <p class="table-status">No adVNTR variant calls were recorded across this cohort.</p>
     {% endif %}
@@ -595,14 +738,41 @@
         rows and are counted as Unestablished: {{ advntr_missing | join(", ") }}.</p>
     {% endif %}
 
+    <h2>Call frequency</h2>
+    <p class="call-frequency-help">
+      Grouped variant calls across the cohort, sorted ascending by frequency.
+      Calls with frequency at or below the configured threshold are marked in the Below_Cutoff
+      column; no calls are filtered.
+    </p>
+    {% if call_frequency_table and call_frequency_table.strip() %}
+    <div class="table-toolbar no-print"></div>
+    <div class="table-container">
+      {{ call_frequency_table | safe }}
+    </div>
+    <div class="table-pager"></div>
+    {% else %}
+    <p class="table-status">No variant calls to group.</p>
+    {% endif %}
+
+    {% if additional_stats %}
+    <h2>Additional Statistics</h2>
+    <div class="table-toolbar no-print"></div>
+    <div class="table-container">
+      {{ additional_stats | safe }}
+    </div>
+    <div class="table-pager"></div>
+    {% endif %}
+
     {% if nomenclature_legend %}
     <h2>Reading key</h2>
     <div class="reading-key">
       <p>How to read the coded values in the tables above</p>
       <dl>
         {% for entry in nomenclature_legend %}
-          <dt>{{ entry.term }}{% if entry.label %}<span>{{ entry.label }}</span>{% endif %}</dt>
-          <dd>{{ entry.meaning }}</dd>
+          <div>
+            <dt>{{ entry.term }}{% if entry.label %}<span>{{ entry.label }}</span>{% endif %}</dt>
+            <dd>{{ entry.meaning }}</dd>
+          </div>
         {% endfor %}
       </dl>
       {% if show_kestrel_bam_semantics %}
@@ -615,22 +785,52 @@
     </div>
     {% endif %}
 
-    {% if additional_stats %}
-    <h2>Additional Statistics</h2>
-    <div class="table-container">
-      {{ additional_stats | safe }}
+
+    {% if decision_profile_groups or advntr_evidence_groups %}
+    <h2>Run provenance</h2>
+    <div class="provenance-grid">
+    {% if decision_profile_groups %}
+    <section>
+    <h3>Decision profile groups</h3>
+    {% if pooled_decision_metrics_suppressed %}
+    <p>Pooled decision-performance plots are suppressed across decision profile hashes.</p>
+    {% endif %}
+    {% for group in decision_profile_groups %}
+    <section class="decision-profile-group">
+      <h4>{{ group.profile_id }} — revision {{ group.revision }}</h4>
+      <p><strong>Decision profile SHA-256:</strong> {{ group.sha256 }}</p>
+      <details>
+        <summary>{{ group.samples | length }} sample{{ "s" if group.samples | length != 1 }}</summary>
+        <div class="details-body"><p>{{ group.samples | join(", ") }}</p></div>
+      </details>
+      {% if pooled_decision_metrics_suppressed %}
+      <h5>Profile-specific Kestrel summary</h5>
+      <div class="plot">{{ group.kestrel_plot | safe }}</div>
+      <h5>Profile-specific adVNTR summary</h5>
+      <div class="plot">{{ group.advntr_plot | safe }}</div>
+      {% endif %}
+    </section>
+    {% endfor %}
+    </section>
+    {% endif %}
+    {% if advntr_evidence_groups %}
+    <section>
+    <h3>adVNTR artifact-evidence provenance</h3>
+    <ul class="advntr-provenance-list">
+      {% for group in advntr_evidence_groups %}
+      <li>
+        <strong>{{ group.revision }}</strong>{% if group.assertion %} — {{ group.assertion }}{% endif %}
+        <details>
+          <summary>{{ group.count }} sample{{ "s" if group.count != 1 }}</summary>
+          <div class="details-body"><p>{{ group.samples | join(", ") }}</p></div>
+        </details>
+      </li>
+      {% endfor %}
+    </ul>
+    </section>
+    {% endif %}
     </div>
     {% endif %}
-
-    <h2>Call frequency</h2>
-    <p class="call-frequency-help">
-      Grouped variant calls across the cohort, sorted ascending by frequency.
-      Calls with frequency at or below the configured threshold are marked in the Below_Cutoff
-      column; no calls are filtered.
-    </p>
-    <div class="table-container">
-      {{ call_frequency_table | safe }}
-    </div>
   </main>
 
   <script>
@@ -791,8 +991,58 @@
         var flagIndex = flagColumnIndex(table);
         var state = { query: "", page: 0, pageSize: DEFAULT_PAGE_SIZE, showFlagged: false };
 
-        var toolbar = document.createElement("div");
-        toolbar.className = "table-toolbar no-print";
+        /* Fill the server-rendered slots around the container in place, so the page does
+           not shift once the script runs; a table without slots gets created ones. */
+        var toolbar = container.previousElementSibling;
+        var toolbarSlotted = Boolean(toolbar && toolbar.classList.contains("table-toolbar"));
+        if (!toolbarSlotted) {
+          toolbar = document.createElement("div");
+          toolbar.className = "table-toolbar no-print";
+        }
+
+        /* The per-sample report's column control: fold the headings Python marked
+           `col-fold`, name the full count on the label, default to the shorter set.
+           With no script nothing is folded, and print always shows every column. */
+        var optional = table.querySelectorAll("thead th.col-fold");
+        var total = table.querySelectorAll("thead th").length;
+        if (optional.length && optional.length < total) {
+          var group = document.createElement("fieldset");
+          group.className = "column-mode";
+          var legend = document.createElement("legend");
+          legend.textContent = "Columns";
+          group.appendChild(legend);
+          [
+            { id: "essential", label: "Essential (" + (total - optional.length) + ")", folds: true },
+            { id: "all", label: "All (" + total + ")", folds: false }
+          ].forEach(function (choice) {
+            var label = document.createElement("label");
+            var input = document.createElement("input");
+            input.type = "radio";
+            input.name = "columnMode" + index;
+            input.id = "columnMode" + index + "-" + choice.id;
+            input.checked = choice.folds;
+            input.addEventListener("change", function () {
+              unlockHeight();
+              table.classList.toggle("essential-columns", choice.folds);
+            });
+            label.appendChild(input);
+            label.appendChild(document.createTextNode(choice.label));
+            group.appendChild(label);
+          });
+          toolbar.appendChild(group);
+          /* Python classes only the headings, so cells fold by column position. */
+          var foldClass = "cohort-fold-" + index;
+          var selectors = [];
+          table.querySelectorAll("thead th").forEach(function (th, position) {
+            if (th.classList.contains("col-fold")) {
+              selectors.push("." + foldClass + ".essential-columns tr > :nth-child(" + (position + 1) + ")");
+            }
+          });
+          var foldStyle = document.createElement("style");
+          foldStyle.textContent = "@media screen { " + selectors.join(", ") + " { display: none; } }";
+          document.head.appendChild(foldStyle);
+          table.classList.add(foldClass, "essential-columns");
+        }
 
         var searchId = "tableSearch_" + index;
         var searchLabel = document.createElement("label");
@@ -825,7 +1075,11 @@
            three toolbars and three pagers, and without ids "the Next button" is a
            selector that matches whichever one the document happens to reach first -
            for a reader's assistive technology as much as for a test. */
-        var pager = document.createElement("div");
+        var pager = container.nextElementSibling;
+        var pagerSlotted = Boolean(pager && pager.classList.contains("table-pager"));
+        if (!pagerSlotted) {
+          pager = document.createElement("div");
+        }
         /* **The pager is not `no-print`; its buttons are.**
            Paging hides rows, and a printed page is where a hidden row is least
            recoverable: there is no control to press and no scrollbar to notice. So the
@@ -856,8 +1110,22 @@
         pager.appendChild(status);
         pager.appendChild(next);
 
-        container.parentNode.insertBefore(toolbar, container);
-        container.parentNode.insertBefore(pager, container.nextSibling);
+        if (!toolbarSlotted) {
+          container.parentNode.insertBefore(toolbar, container);
+        }
+        if (!pagerSlotted) {
+          container.parentNode.insertBefore(pager, container.nextSibling);
+        }
+
+        /* Paging keeps the container at the height it had, so a short last page does
+           not collapse the layout under the reader's pointer. Any change of what is
+           shown (search, page size, flag toggle) releases the lock. */
+        function lockHeight() {
+          container.style.minHeight = container.offsetHeight + "px";
+        }
+        function unlockHeight() {
+          container.style.minHeight = "";
+        }
 
         function matches(row) {
           if (!state.showFlagged && flagIndex !== -1) {
@@ -895,18 +1163,22 @@
         search.addEventListener("input", function () {
           state.query = search.value.trim().toLowerCase();
           state.page = 0;
+          unlockHeight();
           render();
         });
         size.addEventListener("change", function () {
           state.pageSize = Number(size.value);
           state.page = 0;
+          unlockHeight();
           render();
         });
         previous.addEventListener("click", function () {
+          lockHeight();
           state.page = Math.max(0, state.page - 1);
           render();
         });
         next.addEventListener("click", function () {
+          lockHeight();
           state.page += 1;
           render();
         });
@@ -917,16 +1189,31 @@
         return function (showFlagged) {
           state.showFlagged = showFlagged;
           state.page = 0;
+          unlockHeight();
           render();
         };
       }
 
       var setters = [];
       document.querySelectorAll("table.sortable").forEach(function (table, index) {
-        var setter = setUpTable(table, index);
+        var setter;
+        try {
+          setter = setUpTable(table, index);
+        } catch (error) {
+          /* One broken table must not stop the others from being set up. */
+          console.error(error);
+        } finally {
+          /* Reveal the table even if setting it up failed, so no data is ever hidden. */
+          (table.closest(".table-container") || table.parentNode).classList.add("is-ready");
+        }
         if (setter) {
           setters.push(setter);
         }
+      });
+
+      /* A slot whose table had no body stays empty; drop it so it reserves no space. */
+      document.querySelectorAll(".table-toolbar:empty, .table-pager:empty").forEach(function (slot) {
+        slot.parentNode.removeChild(slot);
       });
 
       var toggle = document.getElementById("toggleFlagged");

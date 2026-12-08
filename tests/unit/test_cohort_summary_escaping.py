@@ -166,7 +166,7 @@ def test_cohort_semantics_note_is_absent_without_a_kestrel_bam_token(tmp_path) -
 
 
 def test_cohort_reading_key_uses_the_required_report_anchor(tmp_path) -> None:
-    """The key follows the complete missing-adVNTR block and precedes statistics."""
+    """The key follows the complete missing-adVNTR block and the statistics table."""
     frame = pd.DataFrame(
         [
             {
@@ -181,7 +181,7 @@ def test_cohort_reading_key_uses_the_required_report_anchor(tmp_path) -> None:
     html = _render(tmp_path, kestrel_df=frame, additional_stats_html=stats)
 
     assert html.index("contributed no adVNTR result") < html.index("<h2>Reading key</h2>")
-    assert html.index("<h2>Reading key</h2>") < html.index("<h2>Additional Statistics</h2>")
+    assert html.index("<h2>Additional Statistics</h2>") < html.index("<h2>Reading key</h2>")
 
 
 def test_hostile_nomenclature_legend_values_are_autoescaped(tmp_path, monkeypatch) -> None:
@@ -262,7 +262,7 @@ def test_the_tables_still_render_as_tables(tmp_path) -> None:
     html = _render(tmp_path, kestrel_df=frame)
 
     assert "<table" in html
-    assert "<th>Sample</th>" in html
+    assert ">Sample</th>" in html
     assert ">s1</td>" in html
     assert html.lstrip().startswith("<!DOCTYPE html>")
 

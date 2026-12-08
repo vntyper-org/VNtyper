@@ -25,6 +25,7 @@ Extracted from ``cohort_summary.py`` in Task 22 of the #181-#197 follow-ups.
 """
 
 import logging
+import re
 from typing import Any
 
 import pandas as pd
@@ -58,19 +59,17 @@ TABLE_CLASSES = "table table-striped sortable"
 #: columns the sample-level reduction writes, most of all - are dropped.
 KESTREL_DISPLAY_COLUMNS: tuple[str, ...] = (
     "Sample",
-    *PROFILE_EXPORT_COLUMNS,
-    "Motif",
+    "Nomenclature",
+    "Confidence",
+    "Flag",
+    "Depth_Score",
     "Variant",
+    "Motif",
     "POS",
     "REF",
     "ALT",
-    "Motif_sequence",
     "Estimated_Depth_AlternateVariant",
     "Estimated_Depth_Variant_ActiveRegion",
-    "Depth_Score",
-    "Confidence",
-    "Flag",
-    "Nomenclature",
     "Nomenclature_Tier",
     "Nomenclature_Flags",
     "Nomenclature_Kestrel",
@@ -79,24 +78,25 @@ KESTREL_DISPLAY_COLUMNS: tuple[str, ...] = (
     "Repeat_Form",
     "Nomenclature_Note",
     *IDENTITY_COLUMNS,
+    "Motif_sequence",
+    *PROFILE_EXPORT_COLUMNS,
 )
 
 #: adVNTR result columns, in display order.
 ADVNTR_DISPLAY_COLUMNS: tuple[str, ...] = (
     "Sample",
-    *PROFILE_EXPORT_COLUMNS,
-    "VID",
-    "Variant",
+    "Nomenclature",
+    "Flag",
     "NumberOfSupportingReads",
     "MeanCoverage",
     "Pvalue",
+    "Variant",
+    "VID",
     "RU",
     "POS",
     "REF",
     "ALT",
-    "Flag",
     "Evidence_Disposition",
-    "Nomenclature",
     "Nomenclature_Tier",
     "Nomenclature_Flags",
     "Nomenclature_Kestrel",
@@ -105,7 +105,80 @@ ADVNTR_DISPLAY_COLUMNS: tuple[str, ...] = (
     "Repeat_Form",
     "Nomenclature_Note",
     *IDENTITY_COLUMNS,
+    *PROFILE_EXPORT_COLUMNS,
 )
+
+#: The columns each table shows by default, the same split the per-sample report makes:
+#: the call, its confidence and flag, the evidence behind it, and the naming tier. Every
+#: other column is marked ``col-fold`` and folded behind the table's "Columns" control,
+#: which names the full count; without a script nothing is folded.
+KESTREL_ESSENTIAL_COLUMNS: frozenset[str] = frozenset(
+    {
+        "Sample",
+        "Nomenclature",
+        "Confidence",
+        "Flag",
+        "Depth_Score",
+        "Estimated_Depth_AlternateVariant",
+        "Variant",
+        "Motif",
+        "POS",
+        "REF",
+        "ALT",
+        "Nomenclature_Tier",
+        "Nomenclature_Flags",
+    }
+)
+ADVNTR_ESSENTIAL_COLUMNS: frozenset[str] = frozenset(
+    {
+        "Sample",
+        "Nomenclature",
+        "Flag",
+        "NumberOfSupportingReads",
+        "MeanCoverage",
+        "Pvalue",
+        "Variant",
+        "VID",
+        "POS",
+        "REF",
+        "ALT",
+        "Nomenclature_Tier",
+        "Nomenclature_Flags",
+    }
+)
+STATS_ESSENTIAL_COLUMNS: frozenset[str] = frozenset(
+    {
+        "Sample",
+        "version",
+        "cov_coverage_qc",
+        "cov_mean",
+        "cov_median",
+        "cov_min",
+        "cov_percent_uncovered",
+        "cov_vntr_flank_mean_depth",
+        "estimated_total_repeat_count",
+    }
+)
+
+
+def _fold_optional_columns(markup: str, df: pd.DataFrame, essential: frozenset[str]) -> str:
+    """Class the headings outside ``essential`` as ``col-fold`` for the column control.
+
+    Only the header is marked: classing every body cell of a 3,000-sample table grew the
+    report by a third, so the template folds body cells by column position, on screen
+    only. Print keeps every column.
+    """
+    head_end = markup.find("</thead>")
+    if head_end == -1 or not any(column in essential for column in df.columns):
+        return markup
+    columns = iter(df.columns)
+
+    def mark(match: re.Match[str]) -> str:
+        column = next(columns, None)
+        return '<th class="col-fold">' if column is not None and column not in essential else match.group(0)
+
+    return re.sub(r"<th>", mark, markup[:head_end]) + markup[head_end:]
+
 
 #: The one escaping exemption in the whole cohort report: the column
 #: :func:`confidence_span` rewrites into a span. It is stated as a column name rather
@@ -217,7 +290,8 @@ def kestrel_table_html(kestrel_df: pd.DataFrame) -> str:
     # Reorder Kestrel DataFrame columns: place Sample first then the remaining columns.
     kestrel_columns = [col for col in KESTREL_DISPLAY_COLUMNS if col in kestrel_df_html.columns]
     display_df = _normalize_display_cells(kestrel_df_html[kestrel_columns])
-    return escaped_table_html(display_df, TABLE_CLASSES, html_columns=KESTREL_HTML_COLUMNS)
+    markup = escaped_table_html(display_df, TABLE_CLASSES, html_columns=KESTREL_HTML_COLUMNS)
+    return _fold_optional_columns(markup, display_df, KESTREL_ESSENTIAL_COLUMNS)
 
 
 def advntr_table_html(advntr_df: pd.DataFrame) -> str:
@@ -234,7 +308,7 @@ def advntr_table_html(advntr_df: pd.DataFrame) -> str:
     # Reorder advntr DataFrame columns: ensure Sample is first.
     advntr_columns = [col for col in ADVNTR_DISPLAY_COLUMNS if col in advntr_df.columns]
     display_df = _normalize_display_cells(advntr_df[advntr_columns])
-    return escaped_table_html(display_df, TABLE_CLASSES)
+    return _fold_optional_columns(escaped_table_html(display_df, TABLE_CLASSES), display_df, ADVNTR_ESSENTIAL_COLUMNS)
 
 
 def stats_table_html(additional_stats_df: pd.DataFrame) -> str:
@@ -252,7 +326,8 @@ def stats_table_html(additional_stats_df: pd.DataFrame) -> str:
     Returns:
         str: The table markup, or "" when there are no statistics to show.
     """
-    return escaped_table_html(_normalize_display_cells(additional_stats_df), TABLE_CLASSES)
+    display_df = _normalize_display_cells(additional_stats_df)
+    return _fold_optional_columns(escaped_table_html(display_df, TABLE_CLASSES), display_df, STATS_ESSENTIAL_COLUMNS)
 
 
 def call_frequency_table_html(call_frequency_df: pd.DataFrame) -> str:

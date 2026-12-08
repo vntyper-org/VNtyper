@@ -14,7 +14,7 @@ Functions:
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import Any, Final
 
 from vntyper.scripts.coverage_qc import (
@@ -211,3 +211,35 @@ def coverage_notes(
     if notes:
         logger.info("Rendering %d configured coverage note(s) for status %s.", len(notes), coverage_qc.status)
     return tuple(notes)
+
+
+#: The order coverage verdicts are summarised in; unknown tokens follow in first-seen order.
+_COVERAGE_QC_ORDER: Final[tuple[str, ...]] = (
+    COVERAGE_QC_PASS,
+    COVERAGE_QC_REDUCED,
+    COVERAGE_QC_FAIL,
+    COVERAGE_QC_NOT_EVALUATED,
+)
+
+
+def coverage_qc_summary(statuses: Iterable[Any]) -> list[dict[str, Any]]:
+    """Count per-sample coverage QC statuses for a cohort summary.
+
+    Args:
+        statuses: One status token per sample. ``None``, NaN and empty values are ignored.
+
+    Returns:
+        list[dict]: One entry per status present, known statuses first in PASS, REDUCED,
+        FAIL, NOT_EVALUATED order, each with ``status``, ``word``, ``tone`` and ``count``.
+    """
+    counts: dict[str, int] = {}
+    for status in statuses:
+        token = status.strip() if isinstance(status, str) else ""
+        if token:
+            counts[token] = counts.get(token, 0) + 1
+    ordered = [status for status in _COVERAGE_QC_ORDER if status in counts]
+    ordered += [status for status in counts if status not in _COVERAGE_QC_ORDER]
+    return [
+        {"status": status, "word": coverage_qc_word(status), "tone": coverage_qc_tone(status), "count": counts[status]}
+        for status in ordered
+    ]
