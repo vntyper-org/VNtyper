@@ -303,3 +303,69 @@ def test_provenance_sample_lists_sit_inside_closed_details(tmp_path: Path) -> No
     assert "high_one" not in outside
     assert "low_one" not in outside
     assert "<details open" not in provenance
+
+
+# --------------------------------------------------------------------------- review fixes
+
+
+def test_caller_agreement_matches_a_numeric_and_a_text_sample_name() -> None:
+    table = caller_agreement(pd.Series({1: "Positive"}), pd.Series({"1": "Positive"}))
+
+    assert table["total"] == 1
+    assert table["rows"][0]["cells"] == [1, 0, 0, 0]
+
+
+def test_rows_with_numeric_samples_are_ordered_against_numeric_categories() -> None:
+    frame = pd.DataFrame({"Sample": [1, 2]})
+
+    ordered = order_rows_by_category(frame, pd.Series({1: "Negative", 2: "Positive"}))
+
+    assert ordered["Sample"].tolist() == [2, 1]
+
+
+def test_coverage_tokens_are_counted_without_surrounding_whitespace() -> None:
+    summary = coverage_qc_summary([" PASS ", "FAIL\n", "PASS"])
+
+    assert [(entry["status"], entry["count"]) for entry in summary] == [("PASS", 2), ("FAIL", 1)]
+
+
+def test_an_empty_and_a_missing_assertion_are_one_group() -> None:
+    groups = group_evidence_provenance(
+        [{"sample": "a", "revision": "r1", "assertion": ""}, {"sample": "b", "revision": "r1", "assertion": None}]
+    )
+
+    assert len(groups) == 1
+    assert groups[0]["count"] == 1 + 1
+
+
+def test_the_coverage_kpi_states_its_denominator_when_some_samples_have_none(tmp_path: Path) -> None:
+    html = _render(tmp_path, coverage_statuses=["REDUCED", "FAIL"], sample_names=["a", "b", "c", "d"])
+
+    assert _kpi(html, "Coverage") == "0 adequate"
+    assert "2 of 4 samples have a coverage QC" in html
+
+
+def test_the_advntr_kpi_names_its_flagged_calls(tmp_path: Path) -> None:
+    advntr_df = pd.DataFrame(
+        [
+            {"Sample": "high_one", "VID": "1", "Variant": "I22_2_G_LEN1", "Flag": "Not flagged"},
+            {"Sample": "low_one", "VID": "1", "Variant": "I22_2_G_LEN1", "Flag": "Low_Coverage"},
+        ]
+    )
+
+    html = _render(tmp_path, advntr_df=advntr_df)
+
+    assert "+ 1 flagged, not counted" in html.split("adVNTR Positive", 1)[1].split("</div>\n      </div>", 1)[0]
+
+
+def test_a_single_sample_provenance_group_says_sample(tmp_path: Path) -> None:
+    html = _render(tmp_path, advntr_evidence_provenance=[{"sample": "high_one", "revision": "r1", "assertion": None}])
+
+    assert "<summary>1 sample</summary>" in html
+
+
+def test_without_call_frequency_rows_there_is_no_empty_table_box(tmp_path: Path) -> None:
+    html = _render(tmp_path, call_frequency_df=pd.DataFrame())
+
+    call_frequency = html[html.index("<h2>Call frequency</h2>") :]
+    assert "No variant calls to group." in call_frequency.split("<h2>", 2)[1]

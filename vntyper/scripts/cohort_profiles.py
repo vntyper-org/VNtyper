@@ -125,7 +125,7 @@ def group_evidence_provenance(items: Sequence[Mapping[str, object]]) -> list[dic
     """
     grouped: dict[tuple[object, object], list[object]] = {}
     for item in items:
-        grouped.setdefault((item.get("revision"), item.get("assertion")), []).append(item.get("sample"))
+        grouped.setdefault((item.get("revision"), item.get("assertion") or None), []).append(item.get("sample"))
     return [
         {"revision": revision, "assertion": assertion, "samples": samples, "count": len(samples)}
         for (revision, assertion), samples in grouped.items()

@@ -370,10 +370,13 @@ def generate_cohort_summary_report(
         "call_frequency_table": call_frequency_html,
         "advntr_evidence_provenance": advntr_evidence_provenance or (),
         "advntr_evidence_groups": group_evidence_provenance(advntr_evidence_provenance or ()),
-        "kestrel_confidence": positive_confidence_counts(kestrel_df, kestrel_logic),
+        # Neither pooled summary is drawn across decision profiles, like the pooled plots.
+        "kestrel_confidence": None
+        if pooled_metrics_suppressed
+        else positive_confidence_counts(kestrel_df, kestrel_logic),
         # adVNTR that established no sample was not run; an all-Unestablished crosstab says nothing.
         "caller_agreement": caller_agreement(kestrel_sample_results, advntr_sample_results)
-        if a_unest < total_advntr
+        if a_unest < total_advntr and not pooled_metrics_suppressed
         else None,
         "coverage_summary": coverage_qc_summary(coverage_statuses if coverage_statuses is not None else ()),
         "decision_profile_groups": profile_group_context,

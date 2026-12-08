@@ -371,3 +371,41 @@ def test_the_tables_open_on_their_essential_columns_and_offer_all(
 
     assert heading.is_visible(), "paper drops a column the cohort report has no appendix for"
     assert cell.is_visible()
+
+
+def test_printed_tables_are_not_clipped_to_a_scroll_box(
+    rendered_cohort_report: Path,
+    open_report: Callable[..., Page],
+) -> None:
+    """The 75vh scroll box and the sticky header are screen-only."""
+    page = open_report(rendered_cohort_report, offline=True)
+    page.emulate_media(media="print")
+    container = page.locator(".table-container").first
+
+    assert container.evaluate("e => getComputedStyle(e).maxHeight") == "none"
+    assert container.evaluate("e => getComputedStyle(e).overflowY") == "visible"
+    assert container.evaluate("e => getComputedStyle(e.querySelector('thead th')).position") == "static"
+
+
+def test_every_table_is_revealed_even_if_one_fails_to_set_up(
+    rendered_cohort_report: Path,
+    browser,
+) -> None:
+    """A table whose setup throws must not leave the other tables hidden."""
+    context = browser.new_context()
+    try:
+        page = context.new_page()
+        page.add_init_script(
+            "document.addEventListener('DOMContentLoaded', () => {"
+            " Object.defineProperty(document.querySelector('table.sortable'), 'tBodies',"
+            " { get() { throw new Error('boom'); } }); }, { capture: true });"
+        )
+        page.goto(rendered_cohort_report.as_uri(), wait_until="load")
+
+        hidden = page.evaluate(
+            "[...document.querySelectorAll('table.sortable')]"
+            ".filter(t => getComputedStyle(t).visibility === 'hidden').length"
+        )
+        assert hidden == 0
+    finally:
+        context.close()

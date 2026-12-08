@@ -216,6 +216,9 @@ def caller_agreement(kestrel: pd.Series, advntr: pd.Series) -> dict[str, Any]:
         dict per Kestrel category with ``category``, ordered ``cells`` and ``total``),
         ``column_totals`` and ``total``.
     """
+    # Sample names compare as text, so a numeric-looking name matches across callers.
+    kestrel = kestrel.rename(index=str)
+    advntr = advntr.rename(index=str)
     samples = list(dict.fromkeys([*kestrel.index, *advntr.index]))
     pairs = pd.DataFrame(
         {
@@ -284,5 +287,5 @@ def order_rows_by_category(frame: pd.DataFrame, categories: pd.Series) -> pd.Dat
     if "Sample" not in frame.columns:
         return frame.copy()
     rank = {category: position for position, category in enumerate(CATEGORY_ORDER)}
-    keys = frame["Sample"].astype(str).map(categories).map(rank).fillna(len(rank))
+    keys = frame["Sample"].astype(str).map(categories.rename(index=str)).map(rank).fillna(len(rank))
     return frame.iloc[keys.reset_index(drop=True).sort_values(kind="stable").index].copy()

@@ -676,3 +676,17 @@ def test_the_stats_table_folds_its_secondary_columns() -> None:
 
 def test_an_empty_table_is_not_folded() -> None:
     assert advntr_table_html(pd.DataFrame()) == ""
+
+
+def test_a_table_with_no_essential_column_is_not_folded() -> None:
+    html = stats_table_html(pd.DataFrame([{"assembly": "GRCh38", "runtime": "5.0s"}]))
+
+    assert "col-fold" not in html
+
+
+def test_a_hostile_column_name_is_escaped() -> None:
+    html = stats_table_html(pd.DataFrame([{"Sample": "s1", "cov_x<script>alert(1)</script>": 1}]))
+
+    assert "<script>" not in html
+    assert "cov_x&lt;script&gt;" in html
+    assert html.count('class="col-fold"') == 1

@@ -24,7 +24,13 @@
        What is left below is what only this report has. -->
   {% include "_report_base.html" %}
   <!-- Marks a scripted page before first paint so the table control slots keep their space. -->
-  <script>document.documentElement.classList.add("js");</script>
+  <script>
+    document.documentElement.classList.add("js");
+    /* Fail open: once the page has loaded, reveal every table, even if the table script never ran. */
+    window.addEventListener("load", function () {
+      document.querySelectorAll(".table-container").forEach(function (c) { c.classList.add("is-ready"); });
+    });
+  </script>
 
   {% if plotly_library %}
   <!-- Plotly is embedded once. Each chart fragment is rendered with
@@ -114,7 +120,7 @@
       align-items: start;
     }
     .provenance-grid > section { min-width: 0; }
-    .decision-profile-group h3 {
+    .decision-profile-group h4 {
       margin: 0 0 var(--s-2);
       font-size: var(--step-0);
       font-weight: 600;
@@ -138,14 +144,18 @@
     .table-container {
       width: 100%;
       margin: var(--s-3) 0 var(--s-5);
-      max-height: 75vh;
-      overflow: auto;
     }
-    .table-container thead th {
-      position: sticky;
-      top: 0;
-      z-index: 1;
-      background: var(--surface);
+    /* Screen only: paper must not clip a table to a scroll box or pin its header. */
+    @media screen {
+      .table-container {
+        max-height: 75vh;
+        overflow: auto;
+      }
+      .table-container thead th {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+      }
     }
     /* Toolbar and pager slots are rendered server-side so the script fills them in place
        instead of shifting the page after first paint. Without the script they stay empty
@@ -160,7 +170,9 @@
     .js .table-pager:empty { display: block; }
     /* Until paging has run, a scripted page keeps the full table invisible but laid out,
        so its rows never flash and its columns do not shift when paging hides them. */
-    .js .table-container:not(.is-ready) > table.sortable { visibility: hidden; }
+    @media screen {
+      .js .table-container:not(.is-ready) > table.sortable { visibility: hidden; }
+    }
     /* --- Triage overview: caller agreement and coverage -------------------- */
     .triage-overview {
       display: grid;
@@ -173,8 +185,8 @@
       border: 1px solid var(--hairline);
       border-radius: var(--radius);
       background: var(--surface);
+      min-width: 0;
     }
-    .triage-card { min-width: 0; }
     .triage-card h2 { margin-top: 0; }
     .agreement-scroll { overflow-x: auto; }
 
@@ -190,7 +202,7 @@
       overflow: hidden;
       background: var(--hairline);
     }
-    .coverage-segment { background: var(--state-none); }
+    .coverage-segment { background: var(--state-none); min-width: 3px; }
     .coverage-segment.tone-ok { background: var(--state-ok); }
     .coverage-segment.tone-caution { background: var(--state-caution); }
     .coverage-segment + .coverage-segment { border-left: 2px solid var(--surface); }
@@ -495,7 +507,10 @@
       <div class="kpi-card">
         <div class="kpi-label">adVNTR Positive</div>
         <div class="kpi-value">{{ advntr_counts.positive }}</div>
-        <div class="kpi-sub">{{ caller_agreement.rows[0].cells[0] }} also positive by Kestrel</div>
+        <div class="kpi-sub">
+          {{ caller_agreement.rows[0].cells[0] }} also positive by Kestrel;
+          + {{ advntr_counts.flagged }} flagged, not counted
+        </div>
       </div>
       {% endif %}
       <div class="kpi-card">
@@ -513,11 +528,16 @@
       {% if coverage_summary %}
       <div class="kpi-card">
         <div class="kpi-label">Coverage</div>
-        <div class="kpi-value">{{ coverage_summary[0].count }} {{ coverage_summary[0].word | lower }}</div>
+        {% set coverage_kpi_total = coverage_summary | sum(attribute="count") %}
+        {% set adequate = coverage_summary | selectattr("status", "equalto", "PASS") | map(attribute="count") | sum %}
+        <div class="kpi-value">{{ adequate }} adequate</div>
         <div class="kpi-sub">
-          {% for entry in coverage_summary[1:] %}
+          {% for entry in coverage_summary if entry.status != "PASS" %}
           {{ entry.count }} {{ entry.word | lower }}{% if not loop.last %} ·{% endif %}
           {% endfor %}
+          {% if coverage_kpi_total != total_samples %}
+          ; {{ coverage_kpi_total }} of {{ total_samples }} samples have a coverage QC
+          {% endif %}
         </div>
       </div>
       {% endif %}
@@ -529,7 +549,7 @@
       {% if caller_agreement %}
       <section class="triage-card" aria-labelledby="agreementHeading">
         <h2 id="agreementHeading">Kestrel and adVNTR agreement</h2>
-        <div class="agreement-scroll">
+        <div class="agreement-scroll" tabindex="0" role="region" aria-labelledby="agreementHeading">
           <table class="agreement-table">
             <caption class="kpi-sub">Samples per Kestrel category (rows) and adVNTR category (columns)</caption>
             <thead>
@@ -628,7 +648,7 @@
             <span class="breakdown-badge badge-finding">Positive</span>
             <span class="breakdown-count">{{ kestrel_counts.positive }}</span>
             <span class="breakdown-pct">({{ "{:.1f}".format(kestrel_counts.positive / total_samples * 100) }}%)</span>
-            <span class="breakdown-desc">High precision pathogenic variant</span>
+            <span class="breakdown-desc">Unflagged call, high or low precision</span>
           </div>
           <div class="breakdown-item">
             <span class="breakdown-badge badge-caution">Positive (Flagged)</span>
@@ -724,11 +744,15 @@
       Calls with frequency at or below the configured threshold are marked in the Below_Cutoff
       column; no calls are filtered.
     </p>
+    {% if call_frequency_table and call_frequency_table.strip() %}
     <div class="table-toolbar no-print"></div>
     <div class="table-container">
       {{ call_frequency_table | safe }}
     </div>
     <div class="table-pager"></div>
+    {% else %}
+    <p class="table-status">No variant calls to group.</p>
+    {% endif %}
 
     {% if additional_stats %}
     <h2>Additional Statistics</h2>
@@ -776,8 +800,8 @@
       <h4>{{ group.profile_id }} — revision {{ group.revision }}</h4>
       <p><strong>Decision profile SHA-256:</strong> {{ group.sha256 }}</p>
       <details>
-        <summary>{{ group.samples | length }} samples</summary>
-        <p>{{ group.samples | join(", ") }}</p>
+        <summary>{{ group.samples | length }} sample{{ "s" if group.samples | length != 1 }}</summary>
+        <div class="details-body"><p>{{ group.samples | join(", ") }}</p></div>
       </details>
       {% if pooled_decision_metrics_suppressed %}
       <h5>Profile-specific Kestrel summary</h5>
@@ -797,8 +821,8 @@
       <li>
         <strong>{{ group.revision }}</strong>{% if group.assertion %} — {{ group.assertion }}{% endif %}
         <details>
-          <summary>{{ group.count }} samples</summary>
-          <p>{{ group.samples | join(", ") }}</p>
+          <summary>{{ group.count }} sample{{ "s" if group.count != 1 }}</summary>
+          <div class="details-body"><p>{{ group.samples | join(", ") }}</p></div>
         </details>
       </li>
       {% endfor %}
@@ -980,8 +1004,8 @@
            `col-fold`, name the full count on the label, default to the shorter set.
            With no script nothing is folded, and print always shows every column. */
         var optional = table.querySelectorAll("thead th.col-fold");
-        if (optional.length) {
-          var total = table.querySelectorAll("thead th").length;
+        var total = table.querySelectorAll("thead th").length;
+        if (optional.length && optional.length < total) {
           var group = document.createElement("fieldset");
           group.className = "column-mode";
           var legend = document.createElement("legend");
@@ -998,6 +1022,7 @@
             input.id = "columnMode" + index + "-" + choice.id;
             input.checked = choice.folds;
             input.addEventListener("change", function () {
+              unlockHeight();
               table.classList.toggle("essential-columns", choice.folds);
             });
             label.appendChild(input);
@@ -1174,6 +1199,9 @@
         var setter;
         try {
           setter = setUpTable(table, index);
+        } catch (error) {
+          /* One broken table must not stop the others from being set up. */
+          console.error(error);
         } finally {
           /* Reveal the table even if setting it up failed, so no data is ever hidden. */
           (table.closest(".table-container") || table.parentNode).classList.add("is-ready");

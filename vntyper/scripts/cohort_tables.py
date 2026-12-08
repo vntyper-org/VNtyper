@@ -110,7 +110,7 @@ ADVNTR_DISPLAY_COLUMNS: tuple[str, ...] = (
 
 #: The columns each table shows by default, the same split the per-sample report makes:
 #: the call, its confidence and flag, the evidence behind it, and the naming tier. Every
-#: other column is marked ``col-optional`` and folded behind the table's "Columns" control,
+#: other column is marked ``col-fold`` and folded behind the table's "Columns" control,
 #: which names the full count; without a script nothing is folded.
 KESTREL_ESSENTIAL_COLUMNS: frozenset[str] = frozenset(
     {
@@ -169,7 +169,7 @@ def _fold_optional_columns(markup: str, df: pd.DataFrame, essential: frozenset[s
     only. Print keeps every column.
     """
     head_end = markup.find("</thead>")
-    if head_end == -1:
+    if head_end == -1 or not any(column in essential for column in df.columns):
         return markup
     columns = iter(df.columns)
 

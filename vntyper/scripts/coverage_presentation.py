@@ -234,9 +234,9 @@ def coverage_qc_summary(statuses: Iterable[Any]) -> list[dict[str, Any]]:
     """
     counts: dict[str, int] = {}
     for status in statuses:
-        if not isinstance(status, str) or not status.strip():
-            continue
-        counts[status] = counts.get(status, 0) + 1
+        token = status.strip() if isinstance(status, str) else ""
+        if token:
+            counts[token] = counts.get(token, 0) + 1
     ordered = [status for status in _COVERAGE_QC_ORDER if status in counts]
     ordered += [status for status in counts if status not in _COVERAGE_QC_ORDER]
     return [
