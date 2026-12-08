@@ -4,6 +4,10 @@ All notable changes to VNtyper 2 are documented on this page.
 
 ## Unreleased
 
+No unreleased changes.
+
+## 2.0.53 (2026-12-08)
+
 ### Cohort report
 
 - **Triage layout**: `cohort_summary.html` now uses the full window width, lists positive samples first in the Kestrel and adVNTR tables, and leads each table with `Nomenclature`, `Confidence` (Kestrel) and `Flag`; the decision-profile columns move to the end. CSV, TSV and JSON exports keep their row and column order.
